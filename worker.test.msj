@@ -1,0 +1,52 @@
+// Pruebas del servicio de IA con la API de Anthropic simulada (no gastan crédito).
+import assert from "node:assert/strict";
+import worker from "../worker/worker.js";
+
+const ORIGIN = "https://usuario.github.io";
+const env = { ANTHROPIC_API_KEY: "clave-de-prueba", ALLOWED_ORIGIN: ORIGIN };
+const req = (origin, body, method = "POST") =>
+  new Request("https://worker.test/", {
+    method,
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: method === "POST" ? body : undefined,
+  });
+
+let enviado = null;
+const apiOk = async (_url, init) => {
+  enviado = JSON.parse(init.body);
+  return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { name: "Paracetamol", dose: "500", intervalHours: 8, durationDays: 5 } }] }), { status: 200 });
+};
+const pruebas = [];
+const test = (nombre, fn) => pruebas.push([nombre, fn]);
+
+test("devuelve los datos de la medicina y pide salida estructurada", async () => {
+  globalThis.fetch = apiOk;
+  const r = await worker.fetch(req(ORIGIN, JSON.stringify({ text: "paracetamol 500 cada 8 horas por 5 días" })), env);
+  assert.equal(r.status, 200);
+  assert.deepEqual((await r.json()).med, { name: "Paracetamol", dose: "500", intervalHours: 8, durationDays: 5 });
+  assert.deepEqual(enviado.tool_choice, { type: "tool", name: "guardar_medicina" });
+  assert.equal(enviado.messages[0].content, "<frase>paracetamol 500 cada 8 horas por 5 días</frase>");
+});
+test("rechaza un origen no autorizado (403)", async () => {
+  globalThis.fetch = apiOk;
+  assert.equal((await worker.fetch(req("https://malo.com", JSON.stringify({ text: "x" })), env)).status, 403);
+});
+test("JSON inválido, texto vacío o enorme dan 400", async () => {
+  globalThis.fetch = apiOk;
+  for (const body of ["no es json", JSON.stringify({ text: "  " }), JSON.stringify({ text: "a".repeat(3000) })]) {
+    assert.equal((await worker.fetch(req(ORIGIN, body), env)).status, 400);
+  }
+});
+test("responde al preflight de CORS (204)", async () => {
+  assert.equal((await worker.fetch(req(ORIGIN, null, "OPTIONS"), env)).status, 204);
+});
+test("si la API falla responde 502", async () => {
+  globalThis.fetch = async () => new Response("{}", { status: 500 });
+  assert.equal((await worker.fetch(req(ORIGIN, JSON.stringify({ text: "x" })), env)).status, 502);
+});
+
+let fallos = 0;
+for (const [nombre, fn] of pruebas) {
+  try { await fn(); console.log("✓", nombre); } catch (e) { fallos++; console.log("✗", nombre, "\n  ", e.message); }
+}
+process.exit(fallos ? 1 : 0);

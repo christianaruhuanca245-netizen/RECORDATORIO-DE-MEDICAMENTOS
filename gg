@@ -1,0 +1,1608 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<meta name="theme-color" content="#00595a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<script>window.__pwa=true;if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(function(r){window.__swReg=r;}).catch(function(){});}</script>
+<title>Recordatorio de medicamentos</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+  /* Diseño: una sola columna con letra grande y cuatro pestañas fijas abajo (Hoy, Medicinas, Semana, Ajustes).
+     Hoy abre con la próxima toma y un anillo de progreso; agregar medicina es un asistente corto paso a paso. */
+  :root {
+    --bg: #f3f7f7;
+    --surface: #ffffff;
+    --ink: #0b1f24;
+    --muted: #46595f;
+    --line: #c9d9db;
+    --accent: #00595a;
+    --accent-ink: #ffffff;
+    --accent-soft: #d8eeec;
+    --ok: #1b6b3a;
+    --ok-ink: #ffffff;
+    --ok-soft: #dff1e5;
+    --warn: #8a4b00;
+    --warn-ink: #ffffff;
+    --warn-soft: #ffeccb;
+    --late: #9f1d14;
+    --late-ink: #ffffff;
+    --late-soft: #fde2df;
+    --font: "Atkinson Hyperlegible", "Segoe UI", Verdana, system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0c1719; --surface: #13262a; --ink: #f0f7f7; --muted: #aac0c4; --line: #2f4a4e;
+      --accent: #5fd6c6; --accent-ink: #04201c; --accent-soft: #173a3c;
+      --ok: #7be0a6; --ok-ink: #052414; --ok-soft: #153423;
+      --warn: #f5b85c; --warn-ink: #2a1700; --warn-soft: #3a2a10;
+      --late: #ff9b92; --late-ink: #330a07; --late-soft: #3f1c1a;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0c1719; --surface: #13262a; --ink: #f0f7f7; --muted: #aac0c4; --line: #2f4a4e;
+    --accent: #5fd6c6; --accent-ink: #04201c; --accent-soft: #173a3c;
+    --ok: #7be0a6; --ok-ink: #052414; --ok-soft: #153423;
+    --warn: #f5b85c; --warn-ink: #2a1700; --warn-soft: #3a2a10;
+    --late: #ff9b92; --late-ink: #330a07; --late-soft: #3f1c1a;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { font-size: 20px; }
+  body {
+    background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 1rem; line-height: 1.45;
+    padding-block: 16px calc(6.5rem + env(safe-area-inset-bottom, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
+  .app { max-width: 720px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  h1, h2, h3, p { margin: 0; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 4px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+  .soft { color: var(--muted); }
+
+  .top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .eyebrow { color: var(--muted); font-weight: 700; }
+  h1 { font-size: 1.9rem; line-height: 1.1; font-weight: 700; text-wrap: balance; }
+  .clock { font-size: 2.2rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .clock small { font-size: 1rem; color: var(--muted); font-weight: 400; }
+
+  .settings { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+  .settings .lab { font-weight: 700; font-size: 0.9rem; color: var(--muted); }
+  .seg { display: inline-flex; border: 2px solid var(--accent); border-radius: 12px; overflow: hidden; max-width: 100%; }
+  .settings .seg { flex: 1 1 14rem; }
+  .seg button { border: 0; background: transparent; padding: 8px 10px; font-weight: 700; color: var(--accent); min-height: 2.6rem; flex: 1 1 auto; min-width: 0; font-size: min(1rem, 4.4vw); }
+  .seg button + button { border-left: 2px solid var(--accent); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .toggle { border: 2px solid var(--accent); background: transparent; color: var(--accent); border-radius: 12px; padding: 8px 14px; font-weight: 700; min-height: 2.6rem; max-width: 100%; text-align: center; }
+  .toggle[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+
+  .people { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .people .lab { font-weight: 700; color: var(--muted); }
+  .person { border: 2px solid var(--accent); background: var(--surface); color: var(--accent); border-radius: 999px; padding: 6px 16px; font-weight: 700; min-height: 2.8rem; }
+  .person[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+
+  #alerts { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; display: grid; gap: 10px; max-height: 75vh; overflow-y: auto; }
+  #alerts:empty { display: none; }
+  .alert { background: var(--warn-soft); border: 3px solid var(--warn); border-radius: 16px; padding: 14px; display: grid; gap: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.18); }
+  .alert.late { background: var(--late-soft); border-color: var(--late); }
+  .alert .ttl { font-size: 1.35rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+  .alert .sub { color: var(--ink); }
+  .alert .acts { display: grid; gap: 8px; }
+
+  .hero { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 16px; background-color: var(--accent); background-image: radial-gradient(circle at 88% 0%, rgba(255,255,255,0.24), transparent 55%); color: var(--accent-ink); border-radius: 26px; padding: 22px; box-shadow: 0 14px 28px -16px rgba(0,60,60,0.6); }
+  .hero > * { position: relative; }
+  .hero[data-tone="due"] { background-color: var(--warn); color: var(--warn-ink); }
+  .hero[data-tone="late"] { background-color: var(--late); color: var(--late-ink); }
+  .hero[data-tone="done"] { background-color: var(--ok); color: var(--ok-ink); }
+  .hero .deco { position: absolute; right: -1.4rem; bottom: -1.8rem; width: 10rem; height: 10rem; opacity: 0.13; pointer-events: none; }
+  .hero .k { font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.8rem; opacity: 0.9; }
+  .hero .hbig { font-size: 1.6rem; line-height: 1.15; font-weight: 700; overflow-wrap: break-word; text-wrap: balance; }
+  .hero .sub { font-size: 1.05rem; margin-top: 4px; }
+  .heroText { min-width: 0; display: grid; gap: 2px; flex: 1 1 11rem; }
+  .hero { flex-wrap: wrap; }
+  .ring { position: relative; width: 5.2rem; height: 5.2rem; flex: none; }
+  .ring svg { width: 100%; height: 100%; display: block; }
+  .ring circle { fill: none; stroke-width: 8; }
+  .ring .bgc { stroke: currentColor; opacity: 0.28; }
+  .ring .fg { stroke: currentColor; stroke-linecap: round; stroke-dasharray: 213.63; stroke-dashoffset: 213.63; }
+  .ring .txt { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; text-align: center; line-height: 1.05; font-weight: 700; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+  .ring .txt small { font-size: 0.7rem; font-weight: 400; }
+
+  .greeticon { display: inline-block; width: 1.7rem; height: 1.7rem; vertical-align: -0.25rem; margin-right: 10px; }
+  .greeticon svg { width: 100%; height: 100%; display: block; }
+  .greeticon.sun { color: var(--warn); }
+  .greeticon.moon { color: var(--accent); }
+  .bell { width: 1.5rem; height: 1.5rem; vertical-align: -0.25rem; margin-right: 8px; }
+
+  .secthead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  h2 { font-size: 1.45rem; font-weight: 700; }
+  h3 { font-size: 1.2rem; font-weight: 700; }
+  .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .mt { margin-top: 20px; }
+
+  .banner { background: var(--warn-soft); border: 3px solid var(--warn); border-radius: 18px; padding: 14px; display: grid; gap: 8px; margin-top: 14px; }
+  .banner strong { font-size: 1.2rem; overflow-wrap: anywhere; }
+
+  ul.doses { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+  .dose { background: var(--surface); border: 2px solid var(--line); border-radius: 18px; padding: 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: start; }
+  .dose .when { font-size: 2rem; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; background: var(--accent-soft); color: var(--accent); border-radius: 14px; padding: 6px 12px; }
+  .dose .info { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+  .dose .name { font-size: 1.35rem; line-height: 1.2; }
+  .dose .amt { font-size: 1.1rem; }
+  .dose .note { color: var(--muted); }
+  .dose > .big, .dose > .done, .dose > .minor { grid-column: 1 / -1; }
+  .dose.st-due { border-color: var(--warn); background: var(--warn-soft); }
+  .dose.st-due .when { background: var(--warn); color: var(--warn-ink); }
+  .dose.st-late { border-color: var(--late); background: var(--late-soft); }
+  .dose.st-late .when { background: var(--late); color: var(--late-ink); }
+  .dose.st-taken { background: var(--ok-soft); border-color: var(--ok); }
+  .dose.st-taken .name { color: var(--muted); }
+  .dose.st-taken .when, .dose.st-skipped .when { background: transparent; padding-left: 0; color: var(--muted); }
+  .dose.st-skipped { background: var(--bg); }
+  .dose.st-skipped .name { color: var(--muted); }
+  .dose.st-missed { border-color: var(--late); }
+  .dose.st-missed .when { background: transparent; padding-left: 0; color: var(--late); }
+  .dose.st-missed .name { color: var(--muted); }
+  .badge.missed { background: var(--late-soft); color: var(--late); border-color: var(--late); }
+  .done.miss { color: var(--late); }
+  .badge { justify-self: start; border-radius: 999px; padding: 2px 12px; font-weight: 700; font-size: 0.85rem; border: 2px solid var(--line); color: var(--muted); }
+  .badge.due { background: var(--warn); color: var(--warn-ink); border-color: var(--warn); }
+  .badge.late { background: var(--late); color: var(--late-ink); border-color: var(--late); }
+  .badge.taken { background: var(--ok); color: var(--ok-ink); border-color: var(--ok); }
+  .done { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--ok); font-weight: 700; }
+  .done.skip { color: var(--muted); }
+  .ic { width: 1.6rem; height: 1.6rem; flex: none; }
+  .minor { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .big, .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 3.6rem; border-radius: 16px; border: 3px solid var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 1.15rem; padding: 10px 16px; text-align: center; text-decoration: none; }
+  .btn.sec, .big.sec { background: transparent; color: var(--accent); }
+  .btn.quiet { background: var(--surface); color: var(--ink); border-color: var(--line); }
+  .btn.danger { background: var(--late); border-color: var(--late); color: var(--late-ink); }
+  .btn.half { width: auto; flex: 1 1 8rem; }
+  .btn.mini { min-height: 3rem; font-size: 1rem; width: auto; flex: 1 1 8rem; }
+  .btn:active, .big:active { filter: brightness(0.92); transform: scale(0.98); }
+  .link { border: 0; background: transparent; color: var(--accent); font-weight: 700; text-decoration: underline; padding: 8px 4px; min-height: 2.6rem; }
+  .alert .big.sec { color: var(--ink); border-color: var(--ink); }
+
+  .empty { display: grid; gap: 12px; background: var(--surface); border: 2px dashed var(--line); border-radius: 18px; padding: 18px; }
+
+  .card { background: var(--surface); border: 2px solid var(--line); border-radius: 18px; padding: 16px; display: grid; gap: 10px; }
+  .dose, .card, .empty, .settings { box-shadow: 0 10px 20px -14px rgba(11,31,36,0.4); }
+  .card.off { opacity: 0.8; }
+  .card .name { font-size: 1.4rem; font-weight: 700; overflow-wrap: anywhere; line-height: 1.2; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tag { background: var(--accent-soft); color: var(--accent); border-radius: 10px; padding: 3px 12px; font-weight: 700; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .tag.late { background: var(--late-soft); color: var(--late); }
+  .medactions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .medactions .btn { min-height: 3rem; font-size: 1rem; }
+  .stack { display: grid; gap: 12px; margin-top: 12px; }
+
+  .prn { display: grid; gap: 8px; }
+  .prn .row { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+
+  .weekbox { background: var(--surface); border: 2px solid var(--line); border-radius: 18px; padding: 16px; display: grid; gap: 12px; margin-top: 12px; box-shadow: 0 10px 20px -14px rgba(11,31,36,0.4); }
+  .bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: end; }
+  .bar { display: grid; gap: 4px; justify-items: center; }
+  .bar .track { width: 100%; height: 8rem; background: var(--bg); border: 2px solid var(--line); border-radius: 10px; display: flex; align-items: flex-end; overflow: hidden; }
+  .bar .fill { width: 100%; background: var(--ok); transition: height 0.5s ease; }
+  .bar .fill.part { background: var(--warn); }
+  .bar .fill.none { background: var(--late); }
+  .bar .lbl { font-weight: 700; font-size: 0.85rem; }
+  .bar.today .lbl { color: var(--accent); text-decoration: underline; }
+  .bar .n { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .weekmsg { font-size: 1.2rem; font-weight: 700; }
+  .viewseg { margin-top: 12px; }
+
+  .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+  .month .h { text-align: center; font-weight: 700; color: var(--muted); font-size: 0.85rem; }
+  .cell { min-height: 3.4rem; border-radius: 10px; border: 2px solid var(--line); background: var(--bg); display: grid; align-content: center; justify-items: center; line-height: 1.1; font-weight: 700; padding: 2px; }
+  .cell small { font-size: 0.62rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .cell.ok { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+  .cell.part { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+  .cell.bad { background: var(--late-soft); border-color: var(--late); color: var(--late); }
+  .cell.nd { color: var(--muted); }
+  .cell.today { box-shadow: 0 0 0 3px var(--accent); }
+  .cell.blank { border: 0; background: transparent; }
+  .monthnav { display: flex; align-items: center; gap: 8px; }
+  .monthnav .btn { width: auto; min-height: 3rem; flex: 0 0 auto; font-size: 1rem; }
+  .monthnav .title { flex: 1 1 auto; text-align: center; font-size: 1.15rem; font-weight: 700; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 0.85rem; }
+  .legend span::before { content: ""; display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 4px; margin-right: 6px; vertical-align: -1px; border: 2px solid var(--line); }
+  .legend .l-ok::before { background: var(--ok-soft); border-color: var(--ok); }
+  .legend .l-part::before { background: var(--warn-soft); border-color: var(--warn); }
+  .legend .l-bad::before { background: var(--late-soft); border-color: var(--late); }
+  textarea.report { font: inherit; font-size: 0.85rem; line-height: 1.4; color: var(--ink); background: var(--bg); border: 2px solid var(--line); border-radius: 12px; padding: 10px; width: 100%; min-height: 15rem; resize: vertical; }
+
+  .wizhead { display: grid; gap: 8px; }
+  .progress { height: 12px; background: var(--line); border-radius: 999px; overflow: hidden; }
+  .progress > div { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.3s ease; }
+  .field { display: grid; gap: 6px; margin-top: 14px; }
+  label, .qtext { font-size: 1.2rem; font-weight: 700; }
+  .hint { color: var(--muted); font-size: 0.9rem; }
+  input[type="text"], input[type="time"], input[type="tel"], input[type="number"] { font: inherit; color: var(--ink); background: var(--surface); border: 3px solid var(--line); border-radius: 14px; padding: 12px 14px; min-height: 3.4rem; width: 100%; min-width: 0; }
+  input:focus, textarea.aitext:focus { border-color: var(--accent); outline: none; }
+  textarea.aitext { font: inherit; color: var(--ink); background: var(--surface); border: 3px solid var(--line); border-radius: 14px; padding: 12px 14px; width: 100%; min-height: 5.5rem; resize: vertical; }
+  .aibox { background: var(--accent-soft); border-radius: 18px; padding: 14px; }
+  .airow { display: flex; flex-wrap: wrap; gap: 10px; }
+  .infobox { background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; font-weight: 700; margin-top: 10px; }
+  .opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 380px) { .opts { grid-template-columns: minmax(0, 1fr); } }
+  .opt { display: grid; gap: 2px; justify-items: center; text-align: center; min-height: 4.4rem; padding: 10px; border-radius: 16px; border: 3px solid var(--line); background: var(--surface); font-weight: 700; }
+  .opt small { font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 700; }
+  .opt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .opt[aria-pressed="true"] small { color: var(--accent); }
+  .opts.days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .opts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .opts.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 380px) { .opts.days { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .timerow { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+  .timerow input { flex: 1 1 8rem; }
+  .timerow .btn { width: auto; flex: 1 1 8rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 4px 6px 4px 14px; font-weight: 700; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+  .chip button { border: 0; background: transparent; color: inherit; width: 2.4rem; height: 2.4rem; border-radius: 50%; font-size: 1.4rem; font-weight: 700; line-height: 1; }
+  .sugs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sugs button { border: 2px solid var(--accent); background: transparent; color: var(--accent); border-radius: 999px; padding: 6px 14px; font-weight: 700; min-height: 2.6rem; }
+  .summary { background: var(--accent-soft); border-radius: 16px; padding: 14px; display: grid; gap: 4px; }
+  .summary strong { font-size: 1.3rem; overflow-wrap: anywhere; }
+  .err { color: var(--late); font-weight: 700; min-height: 1.4em; margin-top: 10px; }
+  .wiznav { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+
+  .plist { display: grid; gap: 10px; }
+  .prow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 10px; }
+  .prow:first-child { border-top: 0; padding-top: 0; }
+  .prow .nm { font-weight: 700; font-size: 1.15rem; overflow-wrap: anywhere; min-width: 0; }
+  .prow .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .prow input { flex: 1 1 9rem; }
+  .state { font-weight: 700; color: var(--muted); }
+
+  .foot { color: var(--muted); font-size: 0.85rem; display: grid; gap: 4px; }
+
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; background: var(--surface); border-top: 2px solid var(--line); box-shadow: 0 -10px 22px -16px rgba(11,31,36,0.45); padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
+  .tabbar .in { max-width: 720px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .tab { display: grid; justify-items: center; gap: 2px; min-height: 4rem; border: 0; border-radius: 14px; background: transparent; color: var(--muted); font-weight: 700; font-size: min(0.9rem, 3.7vw); padding: 6px 2px; min-width: 0; }
+  .tab svg { width: 1.7rem; height: 1.7rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; max-width: 28px; max-height: 28px; }
+  .tab[aria-current="page"] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 -4px 0 var(--accent); }
+
+  #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(5.8rem + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 12px 18px; border-radius: 14px; font-weight: 700; z-index: 40; width: max-content; max-width: calc(100vw - 32px); text-align: center; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .hero { transition: background-color 0.4s, color 0.4s; }
+    .ring .fg { transition: stroke-dashoffset 0.8s ease; }
+    section[data-view]:not([hidden]) { animation: fadein 0.25s ease; }
+    .dose.pop { animation: pop 0.5s ease; }
+    .alert { animation: slidein 0.35s ease; }
+    .btn, .big, .opt, .tab, .cell { transition: background-color 0.15s, border-color 0.15s, filter 0.15s, transform 0.15s; }
+    .hero .deco { animation: floaty 5s ease-in-out infinite; }
+    .greeticon.sun svg { animation: spin 24s linear infinite; }
+    .greeticon.moon svg { animation: floaty 4s ease-in-out infinite; }
+    .hero[data-tone="due"] .ring, .hero[data-tone="late"] .ring { border-radius: 50%; animation: ripple 1.6s ease-out infinite; }
+    .alert .bell { animation: wiggle 1.8s ease-in-out infinite; transform-origin: 50% 10%; }
+    ul.doses.enter .dose { animation: rise 0.45s both; animation-delay: calc(var(--i, 0) * 80ms); }
+    .dose.pop .done .ic path { stroke-dasharray: 22; stroke-dashoffset: 22; animation: draw 0.5s 0.15s ease forwards; }
+    .tab[aria-current="page"] svg { animation: tabpop 0.35s ease; }
+    #wizBody.enter .field { animation: rise 0.35s both; }
+    #wizBody.enter .field:nth-child(2) { animation-delay: 80ms; }
+    #wizBody.enter .field:nth-child(3) { animation-delay: 160ms; }
+    #toast:not([hidden]) { animation: fadeonly 0.3s both; }
+    .btn:hover, .big:hover { transform: translateY(-1px); }
+  }
+  @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes pop { 0% { transform: scale(0.96); } 50% { transform: scale(1.03); } 100% { transform: scale(1); } }
+  @keyframes slidein { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
+  @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes ripple { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,0.6); } 100% { box-shadow: 0 0 0 18px rgba(255,255,255,0); } }
+  @keyframes wiggle { 0%, 50%, 100% { transform: rotate(0); } 10% { transform: rotate(-14deg); } 20% { transform: rotate(12deg); } 30% { transform: rotate(-10deg); } 40% { transform: rotate(8deg); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes tabpop { 0% { transform: scale(0.7); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+  @keyframes fadeonly { from { opacity: 0; } to { opacity: 1; } }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header class="top">
+    <div>
+      <p class="eyebrow" id="dateline">&nbsp;</p>
+      <h1><span class="greeticon" id="greetIcon" aria-hidden="true"></span><span id="greeting">Recordatorio de medicamentos</span></h1>
+    </div>
+    <div class="clock" id="clock" aria-label="Hora actual">--:--</div>
+  </header>
+
+  <div class="settings" role="group" aria-label="Ajustes de lectura y avisos">
+    <span class="lab" id="sizeLab">Tamaño de letra</span>
+    <div class="seg" role="group" aria-labelledby="sizeLab">
+      <button type="button" data-act="size" data-v="0" aria-pressed="true">Normal</button>
+      <button type="button" data-act="size" data-v="1" aria-pressed="false">Grande</button>
+      <button type="button" data-act="size" data-v="2" aria-pressed="false">Enorme</button>
+    </div>
+    <button class="toggle" id="soundBtn" type="button" aria-pressed="false" data-act="sound">Avisos con sonido: no</button>
+  </div>
+
+  <div class="people" id="people" hidden></div>
+
+  <section id="alerts" aria-live="assertive"></section>
+
+  <main>
+    <section data-view="hoy" id="v-hoy">
+      <div class="hero" id="hero" data-tone="calm" aria-live="polite">
+        <svg class="deco" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4" transform="rotate(-35 12 12)" fill="currentColor"></rect></svg>
+        <div class="heroText" id="heroText"></div>
+        <div class="ring">
+          <svg viewBox="0 0 80 80" aria-hidden="true"><circle class="bgc" cx="40" cy="40" r="34"></circle><circle class="fg" id="ringFg" cx="40" cy="40" r="34" transform="rotate(-90 40 40)"></circle></svg>
+          <div class="txt" id="ringTxt"><span>–</span></div>
+        </div>
+      </div>
+      <div id="lowstock"></div>
+      <div class="secthead mt"><h2>Tomas de hoy</h2><span class="count" id="todayCount"></span></div>
+      <div id="schedule"></div>
+      <div id="prnBox"></div>
+    </section>
+
+    <section data-view="meds" id="v-meds" hidden>
+      <div class="secthead"><h2>Mis medicinas</h2><span class="count" id="medCount"></span></div>
+      <div class="stack">
+        <button class="big" type="button" data-act="newmed">+ Agregar medicina</button>
+        <div id="medList" class="stack" style="margin-top:0"></div>
+      </div>
+    </section>
+
+    <section data-view="week" id="v-week" hidden>
+      <div class="secthead"><h2>Mi historial</h2><span class="count" id="weekCount"></span></div>
+      <div class="seg viewseg" role="group" aria-label="Periodo">
+        <button type="button" id="wk7" data-act="wkmode" data-v="7" aria-pressed="true">7 días</button>
+        <button type="button" id="wkm" data-act="wkmode" data-v="mes" aria-pressed="false">Mes</button>
+      </div>
+      <div id="week"></div>
+      <div id="reportBox" class="stack"></div>
+    </section>
+
+    <section data-view="set" id="v-set" hidden>
+      <div class="secthead"><h2>Ajustes</h2></div>
+      <div id="settingsBody" class="stack"></div>
+    </section>
+
+    <section data-view="add" id="v-add" hidden>
+      <div class="wizhead">
+        <h2 id="wizTitle">Nueva medicina</h2>
+        <p class="soft" id="wizStep"></p>
+        <div class="progress" aria-hidden="true"><div id="wizBar" style="width:20%"></div></div>
+      </div>
+      <div id="wizBody"></div>
+      <div class="wiznav" id="wizNav"></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p id="storeNote"></p>
+    <p>Los avisos suenan y aparecen arriba mientras esta página esté abierta. Es un apoyo para recordar; sigue siempre las indicaciones de tu médico o farmacéutico.</p>
+  </footer>
+</div>
+
+<nav class="tabbar" aria-label="Secciones">
+  <div class="in">
+    <button class="tab" type="button" data-act="tab" data-v="hoy" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Hoy</button>
+    <button class="tab" type="button" data-act="tab" data-v="meds"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4" transform="rotate(-35 12 12)"></rect><path d="M9.8 9.2l4.4 5.6"></path></svg>Medicinas</button>
+    <button class="tab" type="button" data-act="tab" data-v="week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V12M12 20V5M19 20v-5"></path></svg>Historial</button>
+    <button class="tab" type="button" data-act="tab" data-v="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"></path><circle cx="16" cy="7" r="2.2"></circle><circle cx="8" cy="17" r="2.2"></circle></svg>Ajustes</button>
+  </div>
+</nav>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+<div id="toast" role="status" hidden></div>
+
+<script>
+(function () {
+  "use strict";
+  var DAYS = [
+    { v: 1, l: "L", s: "Lun", n: "lunes" }, { v: 2, l: "M", s: "Mar", n: "martes" }, { v: 3, l: "X", s: "Mié", n: "miércoles" },
+    { v: 4, l: "J", s: "Jue", n: "jueves" }, { v: 5, l: "V", s: "Vie", n: "viernes" }, { v: 6, l: "S", s: "Sáb", n: "sábado" }, { v: 0, l: "D", s: "Dom", n: "domingo" }
+  ];
+  var MONTH_HEAD = [1, 2, 3, 4, 5, 6, 0];
+  var QUICK = [{ l: "Mañana", t: "08:00" }, { l: "Mediodía", t: "13:00" }, { l: "Tarde", t: "18:00" }, { l: "Noche", t: "21:00" }];
+  var SUGS = ["Con comida", "En ayunas", "Antes de dormir", "Con un vaso de agua"];
+  var SIZES = [20, 24, 28];
+  var DURS = [7, 10, 14, 30];
+  var LS_KEY = "recordatorio-medicamentos-v1";
+  /* Dirección del servicio que entiende frases como "paracetamol 500 cada 8 horas por 5 días".
+     Mientras esté vacía, la función de IA no aparece y la app funciona igual que antes. */
+  var AI_URL = "";
+  var AI_TIMES = { 1: ["08:00"], 2: ["08:00", "20:00"], 3: ["08:00", "14:00", "20:00"], 4: ["08:00", "12:00", "16:00", "20:00"] };
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var rec = null;
+  var BASE_TITLE = "Recordatorio de medicamentos";
+  var CHECK = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg>';
+  var CIRC = 213.63;
+  var SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"></circle><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3L7 7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"></path></svg>';
+  var MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg>';
+  var BELL = '<svg class="bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"></path><path d="M10 21h4"></path></svg>';
+  var DEFAULT_PID = "p1";
+
+  var state = {
+    meds: [], doses: new Map(),
+    settings: { profiles: [{ id: DEFAULT_PID, name: "Yo" }], familyName: "", familyPhone: "", graceMin: 7 },
+    pid: DEFAULT_PID, ready: false, slow: false, mode: "pending", view: "hoy",
+    alerts: new Map(), snoozed: new Map(), alerted: new Set(), justTaken: new Set(), enterToday: true,
+    sound: false, wake: false, notif: false, confirmDel: null, confirmPerson: null, editPerson: null,
+    weekMode: "7", monthOffset: 0, report: false, dl: null, installEvt: null,
+    fresh: false, busyMiss: false, graceFrom: new Map(), boot: new Date()
+  };
+  var wiz = null;
+  var wakeLock = null;
+  var store = { mode: "local", col: null };
+  var audioCtx = null;
+
+  function $(s) { return document.querySelector(s); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function pad(n) { return String(n).padStart(2, "0"); }
+  function dateKey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function addDays(dk, n) { var p = dk.split("-").map(Number); return dateKey(new Date(p[0], p[1] - 1, p[2] + n)); }
+  function daysBetween(a, b) {
+    var pa = a.split("-").map(Number), pb = b.split("-").map(Number);
+    return Math.round((new Date(pb[0], pb[1] - 1, pb[2]) - new Date(pa[0], pa[1] - 1, pa[2])) / 86400000);
+  }
+  function fmtDK(dk) { var p = dk.split("-"); return p[2] + "/" + p[1] + "/" + p[0]; }
+  function newId() { return "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+  function hhmm(iso) { var d = new Date(iso); return isNaN(d) ? "" : pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+  function fmtN(n) { return n === 0.5 ? "½" : String(Math.round(n * 100) / 100).replace(".", ","); }
+  function fmtDelta(mins) {
+    mins = Math.max(1, Math.round(mins));
+    if (mins < 60) return mins + " min";
+    var h = Math.floor(mins / 60), m = mins % 60;
+    return h + " h" + (m ? " " + m + " min" : "");
+  }
+  function toast(msg) {
+    var t = $("#toast"); t.textContent = msg; t.hidden = false;
+    clearTimeout(toast._t); toast._t = setTimeout(function () { t.hidden = true; }, 3800);
+  }
+  function speak(text) {
+    try {
+      if (!window.speechSynthesis) return;
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text); u.lang = "es-ES"; u.rate = 0.9;
+      window.speechSynthesis.speak(u);
+    } catch (e) { /* sin voz */ }
+  }
+  function lsGet(k) { try { return localStorage.getItem(LS_KEY + k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(LS_KEY + k, v); } catch (e) { /* sin almacenamiento */ } }
+
+  /* ---------- Personas ---------- */
+  function profiles() { return state.settings.profiles; }
+  function profileName(pid) {
+    var p = profiles().filter(function (x) { return x.id === pid; })[0];
+    return p ? p.name : "";
+  }
+  function multi() { return profiles().length > 1; }
+  function fixPid() {
+    if (!profiles().some(function (p) { return p.id === state.pid; })) state.pid = profiles()[0].id;
+  }
+  function normSettings(d) {
+    var pr = Array.isArray(d && d.profiles) ? d.profiles.filter(function (p) { return p && p.id && p.name; }) : [];
+    if (!pr.length) pr = [{ id: DEFAULT_PID, name: "Yo" }];
+    return { profiles: pr, familyName: (d && d.familyName) || "", familyPhone: (d && d.familyPhone) || "", graceMin: d && typeof d.graceMin === "number" ? d.graceMin : 7 };
+  }
+
+  /* ---------- Almacenamiento: db privada por persona, o este navegador ---------- */
+  function normMed(id, d) {
+    var days = Array.isArray(d.days) && d.days.length ? d.days : [0, 1, 2, 3, 4, 5, 6];
+    var times = Array.isArray(d.times) ? d.times.slice().sort() : [];
+    var stock = typeof d.stock === "number" && isFinite(d.stock) ? d.stock : null;
+    var per = typeof d.perDose === "number" && d.perDose > 0 ? d.perDose : 1;
+    return {
+      id: id, name: d.name || "", dose: d.dose || "", times: times, days: days, notes: d.notes || "",
+      active: d.active !== false, createdAt: d.createdAt || "0000-00-00", pid: d.pid || DEFAULT_PID,
+      prn: !!d.prn, endDate: d.endDate || null, stock: stock, perDose: per, createdTs: d.createdTs || null
+    };
+  }
+  function normDose(id, d) {
+    return { id: id, medId: d.medId, date: d.date, time: d.time, takenAt: d.takenAt, status: d.status === "skipped" || d.status === "missed" ? d.status : "taken", used: typeof d.used === "number" ? d.used : 0 };
+  }
+  function localLoad() {
+    try {
+      var raw = localStorage.getItem(LS_KEY);
+      if (!raw) return;
+      var o = JSON.parse(raw);
+      state.meds = (o.meds || []).map(function (m) { return normMed(m.id, m); });
+      state.doses = new Map((o.doses || []).map(function (x) { return [x.id, normDose(x.id, x)]; }));
+      state.settings = normSettings(o.settings);
+    } catch (e) { /* sin datos locales */ }
+  }
+  function localSave() {
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify({ meds: state.meds, doses: Array.from(state.doses.values()), settings: state.settings }));
+    } catch (e) { toast("No se pudo guardar en este navegador."); }
+  }
+  function medBody(m) {
+    return { kind: "med", name: m.name, dose: m.dose, times: m.times, days: m.days, notes: m.notes, active: m.active, createdAt: m.createdAt, pid: m.pid, prn: m.prn, endDate: m.endDate, stock: m.stock, perDose: m.perDose, createdTs: m.createdTs };
+  }
+  function doseBody(d) {
+    return { kind: "dose", medId: d.medId, date: d.date, time: d.time, takenAt: d.takenAt, status: d.status, used: d.used };
+  }
+  store.init = async function () {
+    var c = window.claude, user = null, db = null;
+    try { if (c && c.use) state.dl = await c.use("downloads"); } catch (e) { state.dl = null; }
+    try {
+      if (c && c.use) {
+        user = await c.use("user");
+        db = await c.use("db");
+        var uid = user ? await user.id() : null;
+        if (db && uid) { store.col = db.collection("data/users/" + uid); store.mode = "db"; }
+      }
+    } catch (e) { store.mode = "local"; }
+    state.mode = store.mode;
+    if (store.mode === "db") {
+      var timer = setTimeout(function () { if (!state.ready) { state.slow = true; renderAll(); } }, 10000);
+      store.col.onSnapshot(function (snap) {
+        if (snap.metadata && snap.metadata.fromCache === false) state.fresh = true;
+        var meds = [], doses = new Map(), settings = null;
+        snap.docs.forEach(function (s) {
+          var d = s.data(); if (!d) return;
+          if (d.kind === "med") meds.push(normMed(s.id, d));
+          else if (d.kind === "dose") doses.set(s.id, normDose(s.id, d));
+          else if (d.kind === "settings") settings = normSettings(d);
+        });
+        meds.sort(function (a, b) { return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.name.localeCompare(b.name); });
+        state.meds = meds; state.doses = doses; state.settings = settings || normSettings(null);
+        fixPid(); state.ready = true; state.slow = false;
+        clearTimeout(timer);
+        renderAll(); checkAlerts();
+      }, function () {
+        clearTimeout(timer); state.ready = true; state.slow = true;
+        toast("No se pudieron leer tus datos guardados."); renderAll();
+      });
+      $("#storeNote").textContent = "Tus medicinas se guardan en tu cuenta y solo tú puedes verlas.";
+    } else {
+      localLoad(); fixPid(); state.ready = true;
+      $("#storeNote").textContent = "Tus medicinas se guardan solo en este navegador. Usa Ajustes para guardar una copia de seguridad.";
+      renderAll(); checkAlerts();
+    }
+  };
+  store.putMed = async function (m) {
+    if (store.mode === "db") await store.col.doc(m.id).set(medBody(m));
+    else {
+      var i = state.meds.findIndex(function (x) { return x.id === m.id; });
+      if (i >= 0) state.meds[i] = m; else state.meds.push(m);
+      localSave(); renderAll();
+    }
+  };
+  store.delMed = async function (id) {
+    var ids = Array.from(state.doses.values()).filter(function (d) { return d.medId === id; }).map(function (d) { return d.id; });
+    if (store.mode === "db") {
+      for (var i = 0; i < ids.length; i++) await store.col.doc(ids[i]).delete();
+      await store.col.doc(id).delete();
+    } else {
+      ids.forEach(function (k) { state.doses.delete(k); });
+      state.meds = state.meds.filter(function (x) { return x.id !== id; });
+      localSave(); renderAll();
+    }
+  };
+  store.putDose = async function (d) {
+    if (store.mode === "db") await store.col.doc(d.id).set(doseBody(d));
+    else { state.doses.set(d.id, d); localSave(); renderAll(); }
+  };
+  store.delDose = async function (id) {
+    if (store.mode === "db") await store.col.doc(id).delete();
+    else { state.doses.delete(id); localSave(); renderAll(); }
+  };
+  store.putSettings = async function () {
+    var s = state.settings;
+    if (store.mode === "db") await store.col.doc("settings").set({ kind: "settings", profiles: s.profiles, familyName: s.familyName, familyPhone: s.familyPhone, graceMin: s.graceMin });
+    else { localSave(); renderAll(); }
+  };
+
+  /* ---------- Lógica de tomas ---------- */
+  function isOver(m) { return !!(m.endDate && m.endDate < dateKey(new Date())); }
+  function slotsFor(date, pid) {
+    var dk = dateKey(date), wd = date.getDay(), out = [];
+    state.meds.forEach(function (m) {
+      if (!m.active || m.prn) return;
+      if (pid && m.pid !== pid) return;
+      if (dk < m.createdAt) return;
+      if (m.endDate && dk > m.endDate) return;
+      if (m.days.indexOf(wd) < 0) return;
+      m.times.forEach(function (t) {
+        var hm = t.split(":").map(Number);
+        out.push({
+          id: "d_" + m.id + "_" + dk + "_" + t.replace(":", ""), med: m, time: t, dk: dk,
+          when: new Date(date.getFullYear(), date.getMonth(), date.getDate(), hm[0], hm[1])
+        });
+      });
+    });
+    out.sort(function (a, b) { return (a.when - b.when) || a.med.name.localeCompare(b.med.name); });
+    return out;
+  }
+  function statusOf(slot, now) {
+    var d = state.doses.get(slot.id);
+    if (d) return d.status === "skipped" || d.status === "missed" ? d.status : "taken";
+    var mins = (now - slot.when) / 60000;
+    if (mins < 0) return "upcoming";
+    return mins <= 60 ? "due" : "late";
+  }
+  var LABEL = { upcoming: "Pendiente", due: "Es hora", late: "Atrasada", taken: "Tomada", skipped: "Omitida", missed: "No tomada" };
+  function dayStats(d, pid, now) {
+    var sch = 0, tak = 0, skp = 0;
+    slotsFor(d, pid).forEach(function (s) {
+      if (s.when > now) return;
+      sch++;
+      var x = state.doses.get(s.id);
+      if (x) { if (x.status === "skipped") skp++; else tak++; }
+    });
+    return { sch: sch, tak: tak, skp: skp };
+  }
+  function alertText(s) {
+    return "Es hora de tomar " + s.med.name + (s.med.dose ? ", " + s.med.dose : "") + "." + (s.med.notes ? " " + s.med.notes + "." : "");
+  }
+
+  /* ---------- Pastillas ---------- */
+  function stockInfo(m) {
+    if (m.stock == null || m.prn === undefined) return null;
+    var per = m.perDose || 1, daily = m.prn ? 0 : per * m.times.length * m.days.length / 7;
+    var days = daily > 0 ? m.stock / daily : null, low;
+    if (m.stock < per) low = true;
+    else if (m.prn) low = m.stock <= per * 3;
+    else {
+      var remaining = m.endDate ? daysBetween(dateKey(new Date()), m.endDate) + 1 : Infinity;
+      low = days !== null && days <= 5 && days < remaining;
+    }
+    return { days: days, low: low, empty: m.stock < per };
+  }
+  function stockText(m) {
+    var si = stockInfo(m); if (!si) return "";
+    if (si.empty) return "Ya no quedan pastillas.";
+    var t = "Quedan " + fmtN(m.stock) + (m.stock === 1 ? " pastilla" : " pastillas");
+    if (si.days !== null) t += " (alcanzan para unos " + Math.max(1, Math.floor(si.days)) + (Math.floor(si.days) <= 1 ? " día)" : " días)");
+    return t + ".";
+  }
+
+  /* ---------- Familiar ---------- */
+  function waLink(text) {
+    var ph = (state.settings.familyPhone || "").replace(/\D/g, "");
+    if (ph.length < 8) return "";
+    return "https://wa.me/" + ph + "?text=" + encodeURIComponent(text);
+  }
+  function normPhone(v) {
+    var d = String(v || "").replace(/\D/g, "").replace(/^00/, "");
+    if (d.length === 9 && d.charAt(0) === "9") d = "51" + d;
+    return d;
+  }
+  function famName() { return state.settings.familyName || "mi familiar"; }
+  function isSelf(pid) { return !multi() || (pid === DEFAULT_PID && profileName(pid) === "Yo"); }
+  function lateText(s) {
+    var med = s.med.name + (s.med.dose ? " (" + s.med.dose + ")" : "");
+    return isSelf(s.med.pid)
+      ? "Hola, no marqué mi toma de " + med + " de las " + s.time + ". ¿Me ayudas a revisarlo?"
+      : "Hola, no se marcó la toma de " + med + " de " + profileName(s.med.pid) + " de las " + s.time + ".";
+  }
+  function lowText(m) {
+    return isSelf(m.pid)
+      ? "Hola, se me está acabando " + m.name + ". ¿Me ayudas a conseguirla?"
+      : "Hola, a " + profileName(m.pid) + " se le está acabando " + m.name + ". ¿Podemos conseguirla?";
+  }
+  function waBtn(url, label, cls) {
+    return url ? '<a class="btn ' + (cls || "quiet") + ' mini" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + "</a>" : "";
+  }
+
+  /* ---------- Avisos ---------- */
+  function beep() {
+    if (!state.sound) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = audioCtx || new AC();
+      if (audioCtx.resume) audioCtx.resume();
+      [0, 0.4, 0.8].forEach(function (t) {
+        var o = audioCtx.createOscillator(), g = audioCtx.createGain(), st = audioCtx.currentTime + t;
+        o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination);
+        g.gain.setValueAtTime(0.0001, st);
+        g.gain.exponentialRampToValueAtTime(0.3, st + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, st + 0.3);
+        o.start(st); o.stop(st + 0.35);
+      });
+    } catch (e) { /* sin audio */ }
+  }
+  function sysNotify(s) {
+    if (!state.notif || !document.hidden) return;
+    var title = "Es hora de tu medicina", opts = { body: s.med.name + (s.med.dose ? " · " + s.med.dose : "") + " · " + s.time, tag: "medicina", renotify: true };
+    try {
+      if (window.__swReg && window.__swReg.showNotification) window.__swReg.showNotification(title, opts);
+      else new Notification(title, opts);
+    } catch (e) { /* sin avisos del sistema */ }
+  }
+  function checkAlerts() {
+    if (!state.ready) return;
+    var now = new Date(), fresh = null, current = new Set();
+    slotsFor(now, null).forEach(function (s) {
+      current.add(s.id);
+      if (state.doses.has(s.id)) return;
+      var mins = (now - s.when) / 60000;
+      if (mins < 0 || mins > 120) return;
+      var sn = state.snoozed.get(s.id);
+      if (sn && now < sn) return;
+      if (!state.alerted.has(s.id) || (sn && now >= sn)) {
+        state.alerted.add(s.id); state.snoozed.delete(s.id); state.alerts.set(s.id, s); fresh = s;
+      }
+    });
+    Array.from(state.alerts.keys()).forEach(function (id) {
+      if (!current.has(id) || state.doses.has(id)) state.alerts.delete(id);
+    });
+    if (fresh) {
+      beep(); sysNotify(fresh);
+      if (state.sound) setTimeout(function () { speak(alertText(fresh)); }, 1400);
+    }
+    renderAlerts(); renderHero();
+    autoMiss();
+  }
+  /* Anota como "No tomada" las tomas que nadie marcó pasado el tiempo elegido. */
+  async function autoMiss() {
+    var g = state.settings.graceMin;
+    if (!g || !state.ready || state.busyMiss) return;
+    if (store.mode === "db" && !state.fresh) return;
+    var now = new Date();
+    var due = slotsFor(now, null).filter(function (s) {
+      if (state.doses.has(s.id)) return false;
+      var ref = state.graceFrom.get(s.id) || s.when;
+      if ((now - ref) / 60000 < g) return false;
+      var sn = state.snoozed.get(s.id);
+      if (sn && now < sn) return false;
+      return s.when >= (s.med.createdTs ? new Date(s.med.createdTs) : state.boot);
+    });
+    if (!due.length) return;
+    state.busyMiss = true;
+    var names = [];
+    try {
+      for (var i = 0; i < due.length; i++) {
+        var s = due[i];
+        if (store.mode === "db") { var snap = await store.col.doc(s.id).get(); if (snap.exists) continue; }
+        if (state.doses.has(s.id)) continue;
+        state.alerts.delete(s.id);
+        await store.putDose({ id: s.id, medId: s.med.id, date: s.dk, time: s.time, takenAt: new Date().toISOString(), status: "missed", used: 0 });
+        names.push(s.med.name);
+      }
+    } catch (e) { /* se reintenta en el próximo ciclo */ }
+    state.busyMiss = false;
+    if (names.length) { toast("Se anotó como no tomada: " + names.join(", ") + "."); renderAll(); }
+  }
+  function missNote(s, now) {
+    var g = state.settings.graceMin; if (!g) return "";
+    var ref = state.graceFrom.get(s.id) || s.when, at = new Date(ref.getTime() + g * 60000);
+    return at > now ? "<br><strong>Si no la marcas, a las " + pad(at.getHours()) + ":" + pad(at.getMinutes()) + " se anota como no tomada.</strong>" : "";
+  }
+  function renderAlerts() {
+    var now = new Date(), html = "";
+    state.alerts.forEach(function (s) {
+      var late = (now - s.when) / 60000 > 60;
+      html += '<div class="alert' + (late ? " late" : "") + '" role="alert"><p class="ttl">' + BELL +
+        (late ? "Toma atrasada: " : "Es hora de tomar ") + esc(s.med.name) + (multi() ? " · " + esc(profileName(s.med.pid)) : "") + "</p>" +
+        '<p class="sub">' + (s.med.dose ? esc(s.med.dose) + " · " : "") + "programada a las " + s.time +
+        (s.med.notes ? "<br>" + esc(s.med.notes) : "") + missNote(s, now) + "</p>" +
+        '<div class="acts"><button class="big" data-act="take" data-id="' + esc(s.id) + '">Ya la tomé</button>' +
+        '<button class="big sec" data-act="snooze" data-id="' + esc(s.id) + '">Recordármelo en 10 minutos</button>' +
+        '<div class="minor"><button class="btn quiet mini" data-act="skip" data-id="' + esc(s.id) + '">Me la salté</button>' +
+        (late ? waBtn(waLink(lateText(s)), "Avisar a " + famName()) : "") + "</div>" +
+        (window.speechSynthesis ? '<button class="link" data-act="speak" data-id="' + esc(s.id) + '">Escuchar el aviso</button>' : "") +
+        "</div></div>";
+    });
+    var box = $("#alerts");
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
+
+  /* ---------- Render: encabezado, personas y hoy ---------- */
+  function renderHeader() {
+    var now = new Date(), h = now.getHours();
+    $("#clock").innerHTML = pad(h) + ":" + pad(now.getMinutes()) + "<small>:" + pad(now.getSeconds()) + "</small>";
+    $("#dateline").textContent = cap(now.toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" }));
+    $("#greeting").textContent = h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+    var isDay = h >= 6 && h < 19, gi = $("#greetIcon"), gk = isDay ? "sun" : "moon";
+    if (gi.dataset.k !== gk) { gi.dataset.k = gk; gi.className = "greeticon " + gk; gi.innerHTML = isDay ? SUN : MOON; }
+    if (state.alerts.size && now.getSeconds() % 2) document.title = "Hora de tu medicina";
+    else document.title = BASE_TITLE;
+  }
+  function renderPeople() {
+    var box = $("#people");
+    if (!multi()) { box.hidden = true; box.innerHTML = ""; return; }
+    var html = '<span class="lab">Para:</span>' + profiles().map(function (p) {
+      return '<button type="button" class="person" data-act="pselect" data-id="' + esc(p.id) + '" aria-pressed="' + (p.id === state.pid) + '">' + esc(p.name) + "</button>";
+    }).join("");
+    box.hidden = false;
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
+  function renderHero() {
+    var now = new Date(), tone = "calm", k, big, sub = "", total = 0, done = 0;
+    var mine = state.meds.filter(function (m) { return m.pid === state.pid; });
+    if (!state.ready) {
+      k = "Un momento"; big = "Cargando tus medicinas…";
+    } else if (!mine.length) {
+      k = "Bienvenido"; big = multi() ? "Agreguemos la primera medicina de " + profileName(state.pid) : "Agreguemos tu primera medicina";
+      sub = "Toca “Medicinas” abajo, o prueba con un ejemplo.";
+    } else {
+      var slots = slotsFor(now, state.pid);
+      total = slots.length;
+      done = slots.filter(function (s) { return statusOf(s, now) === "taken"; }).length;
+      var missed = slots.filter(function (s) { return statusOf(s, now) === "missed"; }).length;
+      var pending = slots.filter(function (s) { return !state.doses.has(s.id); });
+      var up = pending.filter(function (s) { return s.when > now; })[0];
+      var arr = Array.from(state.alerts.values()).filter(function (s) { return s.med.pid === state.pid; });
+      var others = state.alerts.size - arr.length;
+      if (arr.length) {
+        var anyLate = arr.some(function (s) { return (now - s.when) / 60000 > 60; });
+        tone = anyLate ? "late" : "due"; k = "Ahora";
+        big = arr.length === 1 ? "Toca tomar " + arr[0].med.name : arr.length + " medicinas esperan";
+        sub = "Marca “Ya la tomé” cuando la hayas tomado.";
+      } else if (up) {
+        k = "Siguiente toma"; big = up.med.name + (up.med.dose ? " · " + up.med.dose : "");
+        sub = "A las " + up.time + " · en " + fmtDelta((up.when - now) / 60000);
+      } else if (pending.length) {
+        tone = "late"; k = "Atención"; big = pending.length === 1 ? "Quedó una toma sin marcar" : "Quedaron " + pending.length + " tomas sin marcar";
+        sub = "Revisa la lista de hoy.";
+      } else if (missed) {
+        tone = "late"; k = "Atención"; big = missed === 1 ? "Hoy una toma quedó sin tomar" : "Hoy " + missed + " tomas quedaron sin tomar";
+        sub = "Si la tomaste tarde, toca “La tomé tarde” en la lista.";
+      } else {
+        var nx = null;
+        for (var i = 1; i <= 7 && !nx; i++) nx = slotsFor(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i), state.pid)[0];
+        k = total ? "Todo al día" : "Hoy"; tone = total ? "done" : "calm";
+        big = total ? "¡Hoy ya terminaste todo!" : "No hay tomas programadas hoy";
+        sub = nx ? (nx.dk === dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)) ? "Mañana" : fmtDK(nx.dk)) + " a las " + nx.time + ": " + nx.med.name : "";
+      }
+      if (others > 0) sub = (sub ? sub + " " : "") + "Hay un aviso de otra persona.";
+    }
+    var hero = $("#hero");
+    if (hero.dataset.tone !== tone) hero.dataset.tone = tone;
+    var html = '<p class="k">' + esc(k) + '</p><p class="hbig">' + esc(big) + "</p>" + (sub ? '<p class="sub">' + esc(sub) + "</p>" : "");
+    var ht = $("#heroText");
+    if (ht.innerHTML !== html) ht.innerHTML = html;
+    var frac = total ? done / total : 0;
+    $("#ringFg").style.strokeDashoffset = String(CIRC * (1 - frac));
+    var rt = total ? "<span>" + done + "/" + total + "</span><small>tomas</small>" : "<span>–</span>";
+    var rEl = $("#ringTxt");
+    if (rEl.innerHTML !== rt) rEl.innerHTML = rt;
+  }
+  function renderLow() {
+    var box = $("#lowstock"), html = "";
+    if (state.ready) {
+      state.meds.filter(function (m) { return m.active && !isOver(m) && m.pid === state.pid; }).forEach(function (m) {
+        var si = stockInfo(m);
+        if (!si || !si.low) return;
+        html += '<div class="banner"><strong>' + (si.empty ? "Se acabó: " : "Se está acabando: ") + esc(m.name) + "</strong><p>" + esc(stockText(m)) + "</p>" +
+          waBtn(waLink(lowText(m)), "Avisar a " + famName()) + "</div>";
+      });
+    }
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
+  function renderToday() {
+    var now = new Date(), box = $("#schedule"), cnt = $("#todayCount"), html;
+    var mine = state.meds.filter(function (m) { return m.pid === state.pid; });
+    if (!state.ready) {
+      html = '<p class="soft" style="margin-top:12px">' + (state.slow ? "Todavía no se puede conectar con tus datos guardados. Se mostrarán apenas respondan." : "Cargando tus medicinas…") + "</p>";
+      cnt.textContent = "";
+    } else if (!mine.length) {
+      html = '<div class="empty" style="margin-top:12px"><p>Aún no hay medicinas guardadas' + (multi() ? " para " + esc(profileName(state.pid)) : "") + '.</p><button class="big" data-act="newmed">Agregar una medicina</button><button class="big sec" data-act="example">Probar con un ejemplo</button></div>';
+      cnt.textContent = "";
+    } else {
+      var slots = slotsFor(now, state.pid);
+      if (!slots.length) { html = '<p class="soft" style="margin-top:12px">No hay tomas programadas para hoy.</p>'; cnt.textContent = ""; }
+      else {
+        var taken = 0;
+        var enter = state.enterToday; state.enterToday = false;
+        html = '<ul class="doses' + (enter ? " enter" : "") + '">' + slots.map(function (s, idx) {
+          var st = statusOf(s, now); if (st === "taken") taken++;
+          var d = state.doses.get(s.id), foot;
+          if (st === "taken") foot = '<div class="done">' + CHECK + "<span>Tomada" + (d && hhmm(d.takenAt) ? " a las " + hhmm(d.takenAt) : "") + '</span><button class="link" data-act="undo" data-id="' + esc(s.id) + '">Deshacer</button></div>';
+          else if (st === "missed") foot = '<div class="done miss"><span>No tomada</span></div><div class="minor"><button class="btn mini" data-act="take" data-id="' + esc(s.id) + '">La tomé tarde</button>' + waBtn(waLink(lateText(s)), "Avisar a " + famName()) + "</div>";
+          else if (st === "skipped") foot = '<div class="done skip"><span>Omitida</span><button class="link" data-act="undo" data-id="' + esc(s.id) + '">Deshacer</button></div>';
+          else foot = '<button class="big" data-act="take" data-id="' + esc(s.id) + '">Ya la tomé</button><div class="minor"><button class="btn quiet mini" data-act="skip" data-id="' + esc(s.id) + '">Me la salté</button>' +
+            (st === "late" ? waBtn(waLink(lateText(s)), "Avisar a " + famName()) : "") + "</div>";
+          return '<li class="dose st-' + st + (state.justTaken.has(s.id) ? " pop" : "") + '" style="--i:' + idx + '"><span class="when">' + s.time + '</span><div class="info"><span class="badge ' + st + '">' + LABEL[st] + '</span><strong class="name">' + esc(s.med.name) + "</strong>" +
+            (s.med.dose ? '<span class="amt">' + esc(s.med.dose) + "</span>" : "") +
+            (s.med.notes ? '<span class="note">' + esc(s.med.notes) + "</span>" : "") + "</div>" + foot + "</li>";
+        }).join("") + "</ul>";
+        cnt.textContent = taken + " de " + slots.length + " tomadas";
+      }
+    }
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
+  function prnDosesToday(m) {
+    var today = dateKey(new Date());
+    return Array.from(state.doses.values()).filter(function (d) { return d.medId === m.id && d.date === today && d.id.indexOf("p_") === 0; })
+      .sort(function (a, b) { return a.takenAt < b.takenAt ? -1 : 1; });
+  }
+  function renderPrn() {
+    var box = $("#prnBox"), html = "";
+    var list = state.ready ? state.meds.filter(function (m) { return m.prn && m.active && m.pid === state.pid; }) : [];
+    if (list.length) {
+      html = '<div class="secthead mt"><h2>Solo si lo necesito</h2></div><div class="stack">' + list.map(function (m) {
+        var ds = prnDosesToday(m), last = ds[ds.length - 1];
+        return '<article class="card prn"><div class="row"><strong class="name">' + esc(m.name) + "</strong>" + (m.dose ? '<span class="soft">' + esc(m.dose) + "</span>" : "") + "</div>" +
+          '<p class="soft">' + (ds.length ? "Hoy: " + ds.length + (ds.length === 1 ? " vez" : " veces") + ", la última a las " + hhmm(last.takenAt) + "." : "Hoy todavía no la has tomado.") + "</p>" +
+          (m.notes ? '<p class="soft">' + esc(m.notes) + "</p>" : "") +
+          '<button class="big" data-act="prntake" data-id="' + esc(m.id) + '">Tomé una ahora</button>' +
+          (ds.length ? '<button class="link" data-act="prnundo" data-id="' + esc(last.id) + '">Deshacer la última</button>' : "") + "</article>";
+      }).join("") + "</div>";
+    }
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
+
+  /* ---------- Render: medicinas ---------- */
+  function daysSummary(m) {
+    if (m.days.length === 7) return "Todos los días";
+    return DAYS.filter(function (d) { return m.days.indexOf(d.v) >= 0; }).map(function (d) { return d.s; }).join(", ");
+  }
+  function renderMeds() {
+    var box = $("#medList"), html;
+    var list = state.meds.filter(function (m) { return m.pid === state.pid; });
+    $("#medCount").textContent = list.length ? list.length + (list.length === 1 ? " medicina" : " medicinas") + (multi() ? " de " + profileName(state.pid) : "") : "";
+    if (!state.ready) html = "";
+    else if (!list.length) html = '<div class="empty"><p>Todavía no hay medicinas en la lista.</p><button class="big sec" data-act="example">Probar con un ejemplo</button></div>';
+    else html = list.map(function (m) {
+      var confirm = state.confirmDel === m.id, over = isOver(m), si = stockInfo(m);
+      return '<article class="card' + (m.active && !over ? "" : " off") + '"><p class="name">' + esc(m.name) + (over ? " (terminada)" : m.active ? "" : " (en pausa)") + "</p>" +
+        (m.dose ? "<p>" + esc(m.dose) + "</p>" : "") +
+        '<div class="tags">' + (m.prn ? '<span class="tag">Solo si lo necesito</span>' : m.times.map(function (t) { return '<span class="tag">' + t + "</span>"; }).join("")) + "</div>" +
+        (m.prn ? "" : '<p class="soft">' + daysSummary(m) + "</p>") +
+        (m.endDate ? '<p class="soft">' + (over ? "Terminó el " : "Termina el ") + fmtDK(m.endDate) + "</p>" : "") +
+        (si ? '<p><span class="tag ' + (si.low ? (si.empty ? "late" : "warn") : "") + '">' + esc(stockText(m)) + "</span></p>" : "") +
+        (m.notes ? '<p class="soft">' + esc(m.notes) + "</p>" : "") +
+        '<div class="medactions">' + (confirm
+          ? '<p style="width:100%;font-weight:700">¿Eliminar esta medicina y su historial?</p><button class="btn danger half" data-act="delyes" data-id="' + esc(m.id) + '">Sí, eliminar</button><button class="btn quiet half" data-act="delno">No, conservar</button>'
+          : '<button class="btn sec half" data-act="edit" data-id="' + esc(m.id) + '">Editar</button><button class="btn quiet half" data-act="pause" data-id="' + esc(m.id) + '">' + (m.active ? "Pausar" : "Reanudar") + '</button><button class="btn quiet half" data-act="del" data-id="' + esc(m.id) + '">Eliminar</button>') +
+        "</div></article>";
+    }).join("");
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
+
+  /* ---------- Render: historial (7 días, mes, resumen) ---------- */
+  function renderWeek() {
+    var now = new Date(), box = $("#week"), pid = state.pid, html = "", tot = 0, tk = 0;
+    $("#wk7").setAttribute("aria-pressed", String(state.weekMode === "7"));
+    $("#wkm").setAttribute("aria-pressed", String(state.weekMode === "mes"));
+    var mine = state.meds.filter(function (m) { return m.pid === pid && !m.prn; });
+    if (!state.ready || !mine.length) {
+      box.innerHTML = '<div class="weekbox"><p class="soft">Cuando registres tomas, aquí verás cuántas cumpliste cada día.</p></div>';
+      $("#weekCount").textContent = ""; renderReport(); return;
+    }
+    if (state.weekMode === "7") {
+      var bars = "";
+      for (var i = 6; i >= 0; i--) {
+        var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i), st = dayStats(d, pid, now);
+        tot += st.sch; tk += st.tak;
+        var pct = st.sch ? Math.round(st.tak / st.sch * 100) : 0;
+        var cls = st.tak === st.sch ? "" : st.tak === 0 ? " none" : " part";
+        var day = DAYS.filter(function (x) { return x.v === d.getDay(); })[0];
+        bars += '<div class="bar' + (i === 0 ? " today" : "") + '" title="' + day.n + ": " + st.tak + " de " + st.sch + ' tomas"><div class="track"><div class="fill' + cls + '" style="height:' + (st.sch ? Math.max(pct, 4) : 0) + '%"></div></div><span class="lbl">' + day.s + '</span><span class="n">' + (st.sch ? st.tak + "/" + st.sch : "–") + "</span></div>";
+      }
+      var msg = adherenceMsg(tot, tk);
+      html = '<div class="weekbox"><p class="weekmsg">' + (tot ? "Tomaste " + tk + " de " + tot + " tomas." : msg) + '</p><div class="bars">' + bars + "</div>" + (tot ? '<p class="soft">' + msg + "</p>" : "") + "</div>";
+    } else {
+      var first = new Date(now.getFullYear(), now.getMonth() + state.monthOffset, 1);
+      var nDays = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+      var lead = (first.getDay() + 6) % 7, cells = "";
+      MONTH_HEAD.forEach(function (v) { cells += '<span class="h">' + DAYS.filter(function (x) { return x.v === v; })[0].l + "</span>"; });
+      for (var b = 0; b < lead; b++) cells += '<span class="cell blank"></span>';
+      for (var n = 1; n <= nDays; n++) {
+        var dd = new Date(first.getFullYear(), first.getMonth(), n), s2 = dayStats(dd, pid, now), c = "nd", sm = "";
+        tot += s2.sch; tk += s2.tak;
+        if (s2.sch) { c = s2.tak === s2.sch ? "ok" : s2.tak === 0 ? "bad" : "part"; sm = "<small>" + s2.tak + "/" + s2.sch + "</small>"; }
+        cells += '<span class="cell ' + c + (dateKey(dd) === dateKey(now) ? " today" : "") + '" title="' + n + ": " + s2.tak + " de " + s2.sch + ' tomas">' + n + sm + "</span>";
+      }
+      var title = cap(first.toLocaleDateString("es", { month: "long", year: "numeric" }));
+      html = '<div class="weekbox"><div class="monthnav"><button class="btn quiet" data-act="mprev" aria-label="Mes anterior">‹</button><span class="title">' + esc(title) + '</span><button class="btn quiet" data-act="mnext" aria-label="Mes siguiente"' + (state.monthOffset >= 0 ? " disabled" : "") + '>›</button></div>' +
+        '<div class="month">' + cells + '</div><div class="legend"><span class="l-ok">Todas tomadas</span><span class="l-part">Algunas</span><span class="l-bad">Ninguna</span></div>' +
+        '<p class="weekmsg">' + (tot ? "Este mes: " + tk + " de " + tot + " tomas." : "No hubo tomas este mes.") + "</p></div>";
+    }
+    box.innerHTML = html;
+    $("#weekCount").textContent = tot ? Math.round(tk / tot * 100) + "% cumplido" : "";
+    renderReport();
+  }
+  function adherenceMsg(tot, tk) {
+    var r = tot ? tk / tot : 0;
+    if (!tot) return "Aún no hay tomas para comparar.";
+    if (r >= 0.9) return "¡Excelente constancia! Sigue así.";
+    if (r >= 0.7) return "Vas bien. Intenta no saltarte ninguna toma.";
+    return "Se pasaron varias tomas. Deja esta página abierta para que te avise.";
+  }
+  function buildReport(pid) {
+    var now = new Date(), from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
+    var meds = state.meds.filter(function (m) { return m.pid === pid; }), per = {};
+    meds.forEach(function (m) { per[m.id] = { sch: 0, tak: 0, skp: 0, prn: 0 }; });
+    for (var i = 29; i >= 0; i--) {
+      slotsFor(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i), pid).forEach(function (s) {
+        if (s.when > now) return;
+        var p = per[s.med.id]; p.sch++;
+        var x = state.doses.get(s.id);
+        if (x) { if (x.status === "skipped") p.skp++; else p.tak++; }
+      });
+    }
+    var fromKey = dateKey(from);
+    state.doses.forEach(function (d) {
+      if (d.id.indexOf("p_") === 0 && per[d.medId] && d.date >= fromKey && d.status !== "skipped") per[d.medId].prn++;
+    });
+    var L = [];
+    L.push("Resumen de medicinas" + (isSelf(pid) ? "" : " de " + profileName(pid)));
+    L.push("Periodo: " + from.toLocaleDateString("es") + " al " + now.toLocaleDateString("es") + " (30 días)");
+    L.push("Generado el " + now.toLocaleDateString("es") + " a las " + pad(now.getHours()) + ":" + pad(now.getMinutes()));
+    L.push("");
+    if (!meds.length) L.push("No hay medicinas registradas.");
+    meds.forEach(function (m) {
+      var p = per[m.id];
+      L.push("- " + m.name + (m.dose ? " " + m.dose : "") + (m.active ? "" : " (en pausa)") + (isOver(m) ? " (tratamiento terminado)" : ""));
+      if (m.prn) L.push("  Solo si la necesita. Veces registradas: " + p.prn + ".");
+      else {
+        L.push("  Horarios: " + m.times.join(", ") + ". " + daysSummary(m) + (m.endDate ? ". Hasta el " + fmtDK(m.endDate) : "") + ".");
+        var miss = Math.max(0, p.sch - p.tak - p.skp);
+        L.push("  Tomadas: " + p.tak + " de " + p.sch + (p.sch ? " (" + Math.round(p.tak / p.sch * 100) + " %)" : "") + ". Omitidas a propósito: " + p.skp + ". No tomadas o sin marcar: " + miss + ".");
+      }
+      if (m.notes) L.push("  Indicaciones: " + m.notes);
+    });
+    L.push("");
+    L.push("Datos según lo que la persona marcó en la página. No sustituye la opinión del médico.");
+    return L.join("\n");
+  }
+  function renderReport() {
+    var box = $("#reportBox");
+    if (!state.ready || !state.meds.length) { box.innerHTML = ""; return; }
+    var html;
+    if (!state.report) html = '<button class="big sec" data-act="rtoggle">Preparar resumen para el médico</button>';
+    else html = '<article class="card"><h3>Resumen para el médico</h3><p class="soft">Últimos 30 días. Puedes copiarlo o guardarlo para enseñarlo en la consulta.</p><textarea class="report" id="reportText" readonly></textarea>' +
+      '<div class="medactions"><button class="btn half" data-act="rcopy">Copiar</button><button class="btn sec half" data-act="rsave">Guardar archivo</button><button class="btn quiet half" data-act="rtoggle">Cerrar</button></div></article>';
+    if (box.dataset.k !== String(state.report) + state.pid) {
+      box.dataset.k = String(state.report) + state.pid; box.innerHTML = html;
+      var ta = $("#reportText"); if (ta) ta.value = buildReport(state.pid);
+    }
+  }
+
+  /* ---------- Render: ajustes ---------- */
+  function onOff(b) { return b ? "Sí" : "No"; }
+  function renderSettings() {
+    var box = $("#settingsBody");
+    var a = document.activeElement;
+    if (a && box.contains(a) && a.tagName === "INPUT") return;
+    var s = state.settings, html = "";
+    html += '<article class="card"><h3>Personas</h3><p class="soft">Si cuidas a más de una persona, cada una tiene su propia lista de medicinas.</p><div class="plist">' + profiles().map(function (p) {
+      if (state.editPerson === p.id) return '<div class="prow"><input id="pEdit" type="text" value="' + esc(p.name) + '" aria-label="Nuevo nombre"><div class="btns"><button class="btn mini" data-act="prensave" data-id="' + esc(p.id) + '">Guardar</button><button class="btn quiet mini" data-act="prencancel">Cancelar</button></div></div>';
+      if (state.confirmPerson === p.id) return '<div class="prow"><span class="nm">¿Eliminar a ' + esc(p.name) + ' y todas sus medicinas?</span><div class="btns"><button class="btn danger mini" data-act="pdelyes" data-id="' + esc(p.id) + '">Sí, eliminar</button><button class="btn quiet mini" data-act="pdelno">No</button></div></div>';
+      return '<div class="prow"><span class="nm">' + esc(p.name) + '</span><div class="btns"><button class="btn quiet mini" data-act="preneame" data-id="' + esc(p.id) + '">Cambiar nombre</button>' + (profiles().length > 1 ? '<button class="btn quiet mini" data-act="pdel" data-id="' + esc(p.id) + '">Eliminar</button>' : "") + "</div></div>";
+    }).join("") + '</div><div class="field"><label for="pNew">Agregar otra persona</label><div class="timerow"><input id="pNew" type="text" autocomplete="off" placeholder="Ej.: Mamá"><button class="btn sec" data-act="padd">Agregar</button></div></div></article>';
+
+    html += '<article class="card"><h3>Familiar de confianza</h3><p class="soft">Si una toma se atrasa más de una hora o se acaban las pastillas, aparece un botón que abre WhatsApp con el mensaje ya escrito. La página no puede enviarlo sola: tú tocas Enviar en WhatsApp.</p>' +
+      '<div class="field"><label for="fName">Nombre</label><input id="fName" type="text" autocomplete="off" value="' + esc(s.familyName) + '" placeholder="Ej.: Ana"></div>' +
+      '<div class="field"><label for="fPhone">Número con código de país</label><input id="fPhone" type="tel" inputmode="tel" autocomplete="off" value="' + esc(s.familyPhone) + '" placeholder="Ej.: 51987654321"><span class="hint">En Perú basta escribir los 9 dígitos y se agrega el 51 solo. En otro país, escribe el código primero.</span></div>' +
+      '<button class="btn" data-act="fsave">Guardar familiar</button>' +
+      (waLink("Hola, esta es una prueba de mi Recordatorio de medicamentos.") ? '<p class="hint">Guardado: +' + esc(s.familyPhone) + '</p><div class="minor">' + waBtn(waLink("Hola, esta es una prueba de mi Recordatorio de medicamentos."), "Enviar mensaje de prueba", "sec") + "</div>" : '<p class="hint">Guarda el número para poder enviar un mensaje de prueba.</p>') +
+      "</article>";
+
+    html += '<article class="card"><h3>Toma no marcada</h3><p class="soft">Si no marcas una toma pasado este tiempo, se anota sola como “No tomada”. Si la tomaste tarde, la corriges con “La tomé tarde”. Solo funciona con la página abierta.</p><div class="opts">' +
+      [5, 7, 10, 15, 0].map(function (g) { return '<button type="button" class="opt" data-act="grace" data-v="' + g + '" aria-pressed="' + (s.graceMin === g) + '">' + (g ? g + " minutos" : "No marcar sola") + "</button>"; }).join("") + "</div></article>";
+
+    html += '<article class="card"><h3>Pantalla y avisos</h3>' +
+      '<p class="soft">Los avisos solo funcionan con la página abierta. Para que no se apague la pantalla, actívalo aquí y deja el dispositivo cargando.</p>' +
+      '<button class="toggle" data-act="wake" aria-pressed="' + state.wake + '">Mantener pantalla encendida: ' + onOff(state.wake) + "</button>" +
+      '<button class="toggle" data-act="notif" aria-pressed="' + state.notif + '">Avisos del sistema: ' + onOff(state.notif) + "</button>" +
+      '<p class="hint">Los avisos del sistema aparecen cuando la página está en segundo plano. Si el navegador no los permite, no se activan.</p></article>';
+
+    html += '<article class="card"><h3>Copia de seguridad</h3><p class="soft">Guarda un archivo con tus medicinas y tomas de los últimos 120 días, o recupera uno que guardaste antes. Al recuperar, se suman a lo que ya tienes.</p>' +
+      '<div class="medactions"><button class="btn half" data-act="bexport">Guardar copia</button><button class="btn sec half" data-act="bimport">Recuperar copia</button></div></article>';
+
+    if (window.__pwa) html += '<article class="card"><h3>Instalar</h3><p class="soft">Instálala para abrirla como una aplicación, desde un ícono en la pantalla de inicio.</p>' +
+      (state.installEvt ? '<button class="btn" data-act="install">Instalar en este dispositivo</button>' : '<p class="soft">En el menú del navegador busca “Agregar a la pantalla de inicio” o “Instalar aplicación”.</p>') + "</article>";
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
+  function renderAll() {
+    renderHeader(); renderPeople(); renderHero(); renderLow(); renderToday(); renderPrn(); renderMeds();
+    if (state.view === "week") renderWeek();
+    if (state.view === "set") renderSettings();
+    renderAlerts();
+  }
+
+  /* ---------- Pantallas ---------- */
+  function showView(v) {
+    state.view = v;
+    ["hoy", "meds", "week", "set", "add"].forEach(function (n) { $("#v-" + n).hidden = n !== v; });
+    var tab = v === "add" ? "meds" : v;
+    document.querySelectorAll(".tab").forEach(function (b) {
+      if (b.dataset.v === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+    window.scrollTo(0, 0);
+    if (v === "week") { $("#reportBox").dataset.k = ""; renderWeek(); }
+    if (v === "set") renderSettings();
+    if (v === "hoy") { state.enterToday = true; renderToday(); }
+  }
+
+  /* ---------- Asistente para agregar o editar ---------- */
+  function wizSteps() { return wiz.prn ? ["name", "time", "stock", "notes"] : ["name", "time", "days", "stock", "notes"]; }
+  function openWizard(med) {
+    wiz = med
+      ? { i: 0, id: med.id, createdAt: med.createdAt, active: med.active, pid: med.pid, name: med.name, dose: med.dose, prn: med.prn, times: med.times.slice(), allDays: med.days.length === 7, days: new Set(med.days), endDate: med.endDate, endChoice: med.endDate ? "keep" : "none", stock: med.stock == null ? "" : String(med.stock).replace(".", ","), perDose: med.perDose || 1, notes: med.notes, tmp: "12:00", err: "" }
+      : { i: 0, id: null, createdAt: null, active: true, pid: state.pid, name: "", dose: "", prn: false, times: [], allDays: true, days: new Set([0, 1, 2, 3, 4, 5, 6]), endDate: null, endChoice: "none", stock: "", perDose: 1, notes: "", tmp: "12:00", err: "" };
+    wiz.ai = { text: "", busy: false, msg: "", listening: false }; wiz.info = "";
+    showView("add"); renderWizard(true);
+  }
+  function wizEnd() {
+    if (wiz.prn || wiz.endChoice === "none") return null;
+    if (wiz.endChoice === "keep") return wiz.endDate;
+    return addDays(dateKey(new Date()), Number(wiz.endChoice) - 1);
+  }
+  /* ---------- Agregar con lenguaje natural (IA) ---------- */
+  function aiCard() {
+    if (!AI_URL || wiz.id) return "";
+    var mic = SR ? '<button type="button" class="btn sec half" data-act="wmic">' + (wiz.ai.listening ? "Escuchando… toque para parar" : "Hablar") + "</button>" : "";
+    return '<div class="field aibox"><label for="wAi">Dígalo con sus palabras</label>' +
+      '<textarea class="aitext" id="wAi" rows="2" maxlength="300" placeholder="Ej.: paracetamol 500 cada 8 horas por 5 días">' + esc(wiz.ai.text) + "</textarea>" +
+      '<div class="airow">' + mic + '<button type="button" class="btn half" data-act="wai"' + (wiz.ai.busy ? " disabled" : "") + ">" + (wiz.ai.busy ? "Entendiendo…" : "Rellenar por mí") + "</button></div>" +
+      '<span class="hint">El texto se envía a un servicio de IA para entenderlo. No escriba apellidos ni datos personales. Usted revisa todo antes de guardar.</span>' +
+      (wiz.ai.msg ? '<p class="infobox" role="status">' + esc(wiz.ai.msg) + "</p>" : "") + "</div>" +
+      '<p class="soft" style="margin-top:14px">O llénelo paso a paso:</p>';
+  }
+  function aiTimes(m) {
+    var out = [], assumed = false, re = /^([01]\d|2[0-3]):[0-5]\d$/;
+    if (Array.isArray(m.times)) m.times.forEach(function (t) { if (typeof t === "string" && re.test(t) && out.indexOf(t) < 0) out.push(t); });
+    if (out.length) return { times: out.sort(), assumed: false };
+    var h = Number(m.intervalHours);
+    if (h >= 1 && h <= 24 && 24 % h === 0) {
+      var st = typeof m.startTime === "string" && re.test(m.startTime) ? m.startTime : "08:00";
+      assumed = !(typeof m.startTime === "string" && re.test(m.startTime));
+      var base = Number(st.slice(0, 2)) * 60 + Number(st.slice(3));
+      for (var k = 0; k < 24 / h; k++) { var mm = (base + k * h * 60) % 1440; out.push(pad(Math.floor(mm / 60)) + ":" + pad(mm % 60)); }
+      return { times: out.sort(), assumed: assumed };
+    }
+    var n = Number(m.timesPerDay);
+    if (AI_TIMES[n]) return { times: AI_TIMES[n].slice(), assumed: true };
+    return { times: [], assumed: false };
+  }
+  function applyAi(m) {
+    var name = typeof m.name === "string" ? m.name.trim().slice(0, 60) : "";
+    if (!name) { wiz.ai.msg = "No encontré el nombre de la medicina. Escríbalo en el cuadro de abajo."; renderWizard(true); return; }
+    wiz.name = name;
+    wiz.dose = typeof m.dose === "string" ? m.dose.trim().slice(0, 40) : "";
+    wiz.prn = m.prn === true;
+    var t = wiz.prn ? { times: [], assumed: false } : aiTimes(m);
+    wiz.times = t.times;
+    var days = Array.isArray(m.days) ? m.days.filter(function (d, i, a) { return Number.isInteger(d) && d >= 0 && d <= 6 && a.indexOf(d) === i; }) : [];
+    wiz.allDays = days.length === 0 || days.length === 7;
+    wiz.days = new Set(wiz.allDays ? [0, 1, 2, 3, 4, 5, 6] : days);
+    var dur = Math.floor(Number(m.durationDays));
+    wiz.endChoice = !wiz.prn && dur >= 1 && dur <= 365 ? dur : "none";
+    var stock = Number(m.stock);
+    wiz.stock = m.stock != null && isFinite(stock) && stock >= 0 ? String(stock) : "";
+    var per = Number(m.perDose);
+    wiz.perDose = per > 0 && per <= 10 ? per : 1;
+    wiz.notes = typeof m.notes === "string" ? m.notes.trim().slice(0, 80) : "";
+    wiz.err = "";
+    var steps = wizSteps(), missing = !wiz.prn && !wiz.times.length;
+    wiz.i = missing ? steps.indexOf("time") : steps.length - 1;
+    wiz.info = missing ? "Entendí “" + name + "”, pero falta la hora. Elija a qué hora la toma."
+      : "Revise que todo esté bien antes de guardar." + (t.assumed ? " Puse horas por defecto porque no dijo a qué hora; puede cambiarlas con “Atrás”." : "");
+    renderWizard(true);
+  }
+  async function aiFill() {
+    var w = wiz, txt = (w.ai.text || "").trim();
+    if (!txt) { w.ai.msg = "Primero escriba o diga qué medicina es."; renderWizard(); return; }
+    w.ai.busy = true; w.ai.msg = ""; renderWizard();
+    var res = null;
+    try {
+      var ctl = new AbortController(), to = setTimeout(function () { ctl.abort(); }, 15000);
+      var r = await fetch(AI_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: txt.slice(0, 300) }), signal: ctl.signal });
+      clearTimeout(to);
+      if (!r.ok) throw new Error("http");
+      res = await r.json();
+    } catch (e) { res = null; }
+    if (wiz !== w) return;
+    w.ai.busy = false;
+    if (!res || !res.med || typeof res.med !== "object") { w.ai.msg = "No pude entenderlo ahora. Puede llenarlo paso a paso."; renderWizard(); return; }
+    applyAi(res.med);
+  }
+  function toggleMic() {
+    if (!SR || !wiz) return;
+    if (rec) { try { rec.stop(); } catch (e) { /* ya parado */ } return; }
+    var w = wiz;
+    rec = new SR(); rec.lang = /^es/i.test(navigator.language || "") ? navigator.language : "es-ES"; rec.interimResults = false; rec.continuous = false;
+    rec.onresult = function (ev) {
+      var t = ""; for (var i = ev.resultIndex; i < ev.results.length; i++) t += ev.results[i][0].transcript;
+      if (wiz === w) w.ai.text = ((w.ai.text ? w.ai.text + " " : "") + t.trim()).slice(0, 300);
+    };
+    rec.onerror = function () { if (wiz === w) w.ai.msg = "No pude oírla. Pruebe otra vez o escríbalo."; };
+    rec.onend = function () { rec = null; if (wiz === w) { w.ai.listening = false; renderWizard(); } };
+    try { w.ai.listening = true; rec.start(); renderWizard(); } catch (e) { rec = null; w.ai.listening = false; renderWizard(); }
+  }
+  function renderWizard(focus) {
+    if (!wiz) return;
+    var steps = wizSteps(), key = steps[wiz.i], n = steps.length;
+    $("#wizTitle").textContent = wiz.id ? "Editar medicina" : "Nueva medicina";
+    $("#wizStep").textContent = "Paso " + (wiz.i + 1) + " de " + n;
+    $("#wizBar").style.width = ((wiz.i + 1) / n * 100) + "%";
+    var b = "";
+    if (key === "name") {
+      b = aiCard() + '<div class="field"><label for="wName">¿Cómo se llama la medicina?</label><input id="wName" type="text" autocomplete="off" value="' + esc(wiz.name) + '" placeholder="Ej.: Losartán"></div>' +
+        '<div class="field"><label for="wDose">¿Cuánto toma cada vez?</label><input id="wDose" type="text" autocomplete="off" value="' + esc(wiz.dose) + '" placeholder="Ej.: 1 tableta, 50 mg"></div>';
+    } else if (key === "time") {
+      b = '<div class="field"><span class="qtext">¿Cómo la toma?</span><div class="opts">' +
+        '<button type="button" class="opt" data-act="wprn" data-v="0" aria-pressed="' + !wiz.prn + '">A horas fijas</button>' +
+        '<button type="button" class="opt" data-act="wprn" data-v="1" aria-pressed="' + wiz.prn + '">Solo si la necesito</button></div></div>';
+      if (wiz.prn) b += '<div class="field"><p class="soft">No tendrá horario ni avisos. En la pantalla Hoy aparecerá un botón para anotar cada vez que la tomes.</p></div>';
+      else b += '<div class="field"><span class="qtext">¿A qué hora?</span><div class="opts">' + QUICK.map(function (q) {
+        return '<button type="button" class="opt" data-act="wquick" data-t="' + q.t + '" aria-pressed="' + (wiz.times.indexOf(q.t) >= 0) + '">' + q.l + "<small>" + q.t + "</small></button>";
+      }).join("") + "</div></div>" +
+        '<div class="field"><label for="wTime">¿Otra hora?</label><div class="timerow"><input id="wTime" type="time" value="' + esc(wiz.tmp) + '"><button type="button" class="btn sec" data-act="wadd">Agregar esa hora</button></div></div>' +
+        '<div class="field"><span class="qtext">Horas elegidas</span><div class="chips">' + (wiz.times.length ? wiz.times.map(function (t) {
+          return '<span class="chip">' + t + '<button type="button" data-act="wrm" data-t="' + t + '" aria-label="Quitar ' + t + '">×</button></span>';
+        }).join("") : '<span class="soft">Ninguna todavía</span>') + "</div></div>";
+    } else if (key === "days") {
+      b = '<div class="field"><span class="qtext">¿Qué días la toma?</span><div class="opts">' +
+        '<button type="button" class="opt" data-act="wdays" data-v="all" aria-pressed="' + wiz.allDays + '">Todos los días</button>' +
+        '<button type="button" class="opt" data-act="wdays" data-v="some" aria-pressed="' + !wiz.allDays + '">Solo algunos días</button></div></div>' +
+        (wiz.allDays ? "" : '<div class="field"><span class="qtext">Toca los días</span><div class="opts days">' + DAYS.map(function (d) {
+          return '<button type="button" class="opt" data-act="wday" data-v="' + d.v + '" aria-pressed="' + wiz.days.has(d.v) + '">' + d.s + "</button>";
+        }).join("") + "</div></div>") +
+        '<div class="field"><span class="qtext">¿Cuánto dura el tratamiento?</span><div class="opts">' +
+        '<button type="button" class="opt" data-act="wdur" data-v="none" aria-pressed="' + (wiz.endChoice === "none") + '">Sin fecha de fin</button>' +
+        (wiz.endDate ? '<button type="button" class="opt" data-act="wdur" data-v="keep" aria-pressed="' + (wiz.endChoice === "keep") + '">Termina el ' + fmtDK(wiz.endDate) + "</button>" : "") +
+        DURS.map(function (d) { return '<button type="button" class="opt" data-act="wdur" data-v="' + d + '" aria-pressed="' + (String(wiz.endChoice) === String(d)) + '">' + d + " días</button>"; }).join("") +
+        '</div></div><div class="field"><label for="wDur">¿Otro número de días?</label><input id="wDur" type="number" inputmode="numeric" min="1" max="365" placeholder="Ej.: 21"><span class="hint">Cuenta desde hoy.</span></div>';
+    } else if (key === "stock") {
+      b = '<div class="field"><label for="wStock">¿Cuántas pastillas tiene ahora?</label><input id="wStock" type="text" inputmode="decimal" autocomplete="off" value="' + esc(wiz.stock) + '" placeholder="Ej.: 30"><span class="hint">Es opcional. Si lo escribes, te aviso cuando queden pocas.</span></div>' +
+        '<div class="field"><span class="qtext">¿Cuántas toma cada vez?</span><div class="opts four">' + [0.5, 1, 2, 3].map(function (v) {
+          return '<button type="button" class="opt" data-act="wper" data-v="' + v + '" aria-pressed="' + (wiz.perDose === v) + '">' + fmtN(v) + "</button>";
+        }).join("") + "</div></div>";
+    } else {
+      var sched = wiz.prn ? "Solo si la necesito" : "A las " + wiz.times.slice().sort().join(", ") + " · " + (wiz.allDays ? "todos los días" : DAYS.filter(function (d) { return wiz.days.has(d.v); }).map(function (d) { return d.s; }).join(", "));
+      var end = wizEnd(), stk = parseStock(wiz.stock);
+      b = '<div class="field"><label for="wNotes">¿Alguna indicación? (opcional)</label><input id="wNotes" type="text" autocomplete="off" value="' + esc(wiz.notes) + '" placeholder="Ej.: con comida"><div class="sugs">' +
+        SUGS.map(function (t) { return '<button type="button" data-act="wsug" data-v="' + esc(t) + '">' + esc(t) + "</button>"; }).join("") + "</div></div>" +
+        '<div class="field"><div class="summary"><strong>' + esc(wiz.name) + "</strong>" + (wiz.dose ? "<span>" + esc(wiz.dose) + "</span>" : "") +
+        (multi() ? "<span>Para " + esc(profileName(wiz.pid)) + "</span>" : "") + "<span>" + esc(sched) + "</span>" +
+        (end ? "<span>Hasta el " + fmtDK(end) + "</span>" : "") + (stk != null ? "<span>" + fmtN(stk) + " pastillas · " + fmtN(wiz.perDose) + " por toma</span>" : "") + "</div></div>";
+    }
+    if (wiz.info) b += '<p class="infobox" role="status">' + esc(wiz.info) + "</p>";
+    b += '<p class="err" id="wizErr" role="alert">' + esc(wiz.err) + "</p>";
+    $("#wizBody").innerHTML = b;
+    $("#wizNav").innerHTML = (wiz.i > 0 ? '<button type="button" class="btn quiet half" data-act="wback">Atrás</button>' : "") +
+      (wiz.i < n - 1 ? '<button type="button" class="btn half" data-act="wnext">Siguiente</button>' : '<button type="button" class="btn half" data-act="wsave">Guardar medicina</button>') +
+      '<button type="button" class="link" data-act="wcancel">Cancelar</button>';
+    if (focus) {
+      var wb = $("#wizBody"); wb.classList.remove("enter"); void wb.offsetWidth; wb.classList.add("enter");
+      var f = $("#wName"); if (f) f.focus();
+    }
+  }
+  function parseStock(v) {
+    var t = String(v || "").trim().replace(",", ".");
+    if (!t) return null;
+    var n = Number(t);
+    return isFinite(n) && n >= 0 ? n : NaN;
+  }
+  function wizNext() {
+    wiz.err = ""; wiz.info = "";
+    var key = wizSteps()[wiz.i];
+    if (key === "name" && !wiz.name.trim()) wiz.err = "Escribe el nombre de la medicina.";
+    else if (key === "time" && !wiz.prn && !wiz.times.length) wiz.err = "Toca una hora o agrega otra, para continuar.";
+    else if (key === "days" && !wiz.allDays && !wiz.days.size) wiz.err = "Elige al menos un día.";
+    else if (key === "stock" && isNaN(parseStock(wiz.stock))) wiz.err = "Escribe solo un número, por ejemplo 30.";
+    if (!wiz.err) wiz.i++;
+    renderWizard(true);
+  }
+  async function wizSave() {
+    var m = {
+      id: wiz.id || newId(), name: wiz.name.trim(), dose: wiz.dose.trim(), pid: wiz.pid, prn: wiz.prn,
+      times: wiz.prn ? [] : wiz.times.slice().sort(),
+      days: wiz.allDays || wiz.prn ? [0, 1, 2, 3, 4, 5, 6] : Array.from(wiz.days).sort(),
+      notes: wiz.notes.trim(), active: wiz.active, createdAt: wiz.createdAt || dateKey(new Date()),
+      endDate: wizEnd(), stock: parseStock(wiz.stock), perDose: wiz.perDose || 1, createdTs: new Date().toISOString()
+    };
+    try {
+      await store.putMed(m);
+      wiz = null; showView("meds"); toast("Guardado. Te avisaré a la hora."); renderAll(); checkAlerts();
+    } catch (e) { wiz.err = "No se pudo guardar. Inténtalo otra vez."; renderWizard(); }
+  }
+
+  /* ---------- Tomas, omisiones y pastillas ---------- */
+  function findSlot(id) {
+    return slotsFor(new Date(), null).filter(function (s) { return s.id === id; })[0] || state.alerts.get(id) || null;
+  }
+  function useStock(med, delta) {
+    if (med.stock == null) return 0;
+    var next = Math.max(0, Math.round((med.stock + delta) * 100) / 100), real = next - med.stock;
+    return { next: next, real: real };
+  }
+  async function takeSlot(id) {
+    var s = findSlot(id); if (!s) return;
+    state.alerts.delete(id); state.snoozed.delete(id);
+    state.justTaken.add(id); setTimeout(function () { state.justTaken.delete(id); }, 1500);
+    var used = 0, med = s.med;
+    if (med.stock != null) { var r = useStock(med, -(med.perDose || 1)); used = -r.real; }
+    await store.putDose({ id: id, medId: med.id, date: s.dk, time: s.time, takenAt: new Date().toISOString(), status: "taken", used: used });
+    if (used) await store.putMed(Object.assign({}, med, { stock: Math.round((med.stock - used) * 100) / 100 }));
+    toast("¡Muy bien! Toma registrada."); renderAll(); checkAlerts();
+  }
+  async function skipSlot(id) {
+    var s = findSlot(id); if (!s) return;
+    state.alerts.delete(id); state.snoozed.delete(id);
+    await store.putDose({ id: id, medId: s.med.id, date: s.dk, time: s.time, takenAt: new Date().toISOString(), status: "skipped", used: 0 });
+    toast("Anotado como omitida."); renderAll(); checkAlerts();
+  }
+  async function undoDose(id) {
+    var d = state.doses.get(id); if (!d) return;
+    state.alerted.delete(id);
+    var med = state.meds.filter(function (m) { return m.id === d.medId; })[0];
+    await store.delDose(id);
+    if (med && d.used && med.stock != null) await store.putMed(Object.assign({}, med, { stock: Math.round((med.stock + d.used) * 100) / 100 }));
+    renderAll(); checkAlerts();
+  }
+  async function takePrn(medId) {
+    var med = state.meds.filter(function (m) { return m.id === medId; })[0]; if (!med) return;
+    var now = new Date(), used = 0;
+    if (med.stock != null) used = -useStock(med, -(med.perDose || 1)).real;
+    await store.putDose({ id: "p_" + med.id + "_" + now.getTime().toString(36), medId: med.id, date: dateKey(now), time: pad(now.getHours()) + ":" + pad(now.getMinutes()), takenAt: now.toISOString(), status: "taken", used: used });
+    if (used) await store.putMed(Object.assign({}, med, { stock: Math.round((med.stock - used) * 100) / 100 }));
+    toast("Anotado. Tomaste una."); renderAll();
+  }
+
+  /* ---------- Archivos, copia de seguridad ---------- */
+  async function saveFile(name, text) {
+    try {
+      if (state.dl) { await state.dl.save({ filename: name, data: text }); return "ok"; }
+    } catch (e) { return e && e.code === "declined" ? "declined" : "fail"; }
+    try {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+      a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+      return "ok";
+    } catch (e) { return "fail"; }
+  }
+  function backupJSON() {
+    var cutoff = addDays(dateKey(new Date()), -120);
+    var doses = Array.from(state.doses.values()).filter(function (d) { return d.date >= cutoff; });
+    return JSON.stringify({ app: "recordatorio-medicamentos", version: 2, exportedAt: new Date().toISOString(), settings: state.settings, meds: state.meds, doses: doses }, null, 1);
+  }
+  async function doExport() {
+    var r = await saveFile("recordatorio-copia-" + dateKey(new Date()) + ".json", backupJSON());
+    toast(r === "ok" ? "Copia guardada." : r === "declined" ? "No se guardó la copia." : "Este dispositivo no permite guardar archivos desde aquí.");
+  }
+  async function doImport(file) {
+    try {
+      var o = JSON.parse(await file.text());
+      if (!o || o.app !== "recordatorio-medicamentos" || !Array.isArray(o.meds)) throw new Error("formato");
+      toast("Recuperando…");
+      var meds = o.meds.filter(function (m) { return m && m.id; }).map(function (m) { return normMed(m.id, m); });
+      var doses = (o.doses || []).filter(function (d) { return d && d.id; }).map(function (d) { return normDose(d.id, d); });
+      var inc = normSettings(o.settings), have = state.settings;
+      inc.profiles.forEach(function (p) { if (!have.profiles.some(function (x) { return x.id === p.id; })) have.profiles.push(p); });
+      if (!have.familyPhone && inc.familyPhone) { have.familyPhone = inc.familyPhone; have.familyName = inc.familyName; }
+      if (store.mode === "db") {
+        for (var i = 0; i < meds.length; i++) await store.col.doc(meds[i].id).set(medBody(meds[i]));
+        for (var j = 0; j < doses.length; j++) await store.col.doc(doses[j].id).set(doseBody(doses[j]));
+        await store.putSettings();
+      } else {
+        meds.forEach(function (m) {
+          var k = state.meds.findIndex(function (x) { return x.id === m.id; });
+          if (k >= 0) state.meds[k] = m; else state.meds.push(m);
+        });
+        doses.forEach(function (d) { state.doses.set(d.id, d); });
+        localSave();
+      }
+      fixPid(); renderAll(); checkAlerts();
+      toast("Se recuperaron " + meds.length + (meds.length === 1 ? " medicina" : " medicinas") + " y " + doses.length + " tomas.");
+    } catch (e) { toast("Ese archivo no parece una copia válida."); }
+  }
+
+  /* ---------- Pantalla encendida y avisos del sistema ---------- */
+  async function setWake(on, quiet) {
+    if (on) {
+      try {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", function () { wakeLock = null; });
+        state.wake = true;
+      } catch (e) { state.wake = false; if (!quiet) toast("Este dispositivo no permite mantener la pantalla encendida."); }
+    } else {
+      try { if (wakeLock) await wakeLock.release(); } catch (e) { /* ya liberado */ }
+      wakeLock = null; state.wake = false;
+    }
+    lsSet("-wake", state.wake ? "1" : "0");
+    if (state.view === "set") renderSettings();
+  }
+  async function setNotif(on) {
+    if (on) {
+      try {
+        if (!("Notification" in window)) throw new Error("no");
+        var p = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+        state.notif = p === "granted";
+        if (!state.notif) toast("No se permitieron los avisos del sistema.");
+      } catch (e) { state.notif = false; toast("Este navegador no permite avisos del sistema."); }
+    } else state.notif = false;
+    lsSet("-notif", state.notif ? "1" : "0");
+    if (state.view === "set") renderSettings();
+  }
+
+  /* ---------- Acciones ---------- */
+  function applySize(i) {
+    document.documentElement.style.fontSize = SIZES[i] + "px";
+    document.querySelectorAll('[data-act="size"]').forEach(function (b) { b.setAttribute("aria-pressed", String(Number(b.dataset.v) === i)); });
+    lsSet("-size", String(i));
+  }
+  async function act(btn) {
+    var a = btn.dataset.act, id = btn.dataset.id;
+    try {
+      if (a === "tab") { if (wiz && state.view === "add") wiz = null; showView(btn.dataset.v); }
+      else if (a === "size") applySize(Number(btn.dataset.v));
+      else if (a === "take") await takeSlot(id);
+      else if (a === "skip") await skipSlot(id);
+      else if (a === "undo") await undoDose(id);
+      else if (a === "snooze") {
+        state.alerts.delete(id); var until = new Date(Date.now() + 10 * 60000); state.snoozed.set(id, until); state.graceFrom.set(id, until);
+        toast("Te aviso de nuevo en 10 minutos."); renderAll();
+      } else if (a === "speak") { var al = state.alerts.get(id); if (al) speak(alertText(al)); }
+      else if (a === "prntake") await takePrn(id);
+      else if (a === "prnundo") await undoDose(id);
+      else if (a === "pause") {
+        var m = state.meds.filter(function (x) { return x.id === id; })[0]; if (!m) return;
+        await store.putMed(Object.assign({}, m, { active: !m.active, createdTs: m.active ? m.createdTs : new Date().toISOString() })); renderAll(); checkAlerts();
+      } else if (a === "edit") { var em = state.meds.filter(function (x) { return x.id === id; })[0]; if (em) openWizard(em); }
+      else if (a === "del") { state.confirmDel = id; renderMeds(); }
+      else if (a === "delno") { state.confirmDel = null; renderMeds(); }
+      else if (a === "delyes") { state.confirmDel = null; await store.delMed(id); toast("Medicina eliminada."); renderAll(); checkAlerts(); }
+      else if (a === "example") {
+        await store.putMed({
+          id: newId(), name: "Paracetamol (ejemplo)", dose: "500 mg", times: ["08:00", "14:00", "20:00"], pid: state.pid, prn: false,
+          days: [0, 1, 2, 3, 4, 5, 6], notes: "Ejemplo para probar. Puedes eliminarlo cuando quieras.", active: true, createdAt: dateKey(new Date()), endDate: null, stock: null, perDose: 1, createdTs: new Date().toISOString()
+        });
+        checkAlerts();
+      }
+      else if (a === "newmed") openWizard(null);
+      else if (a === "wai") await aiFill();
+      else if (a === "wmic") toggleMic();
+      else if (a === "wprn") { wiz.prn = btn.dataset.v === "1"; wiz.err = ""; renderWizard(); }
+      else if (a === "wquick") {
+        var t = btn.dataset.t, i = wiz.times.indexOf(t);
+        if (i >= 0) wiz.times.splice(i, 1); else wiz.times.push(t);
+        wiz.times.sort(); wiz.err = ""; renderWizard();
+      } else if (a === "wadd") {
+        var v = $("#wTime").value;
+        if (!v) wiz.err = "Elige una hora válida.";
+        else { if (wiz.times.indexOf(v) < 0) wiz.times.push(v); wiz.times.sort(); wiz.err = ""; }
+        renderWizard();
+      } else if (a === "wrm") { wiz.times = wiz.times.filter(function (x) { return x !== btn.dataset.t; }); renderWizard(); }
+      else if (a === "wdays") { wiz.allDays = btn.dataset.v === "all"; wiz.err = ""; renderWizard(); }
+      else if (a === "wday") {
+        var dv = Number(btn.dataset.v);
+        if (wiz.days.has(dv)) wiz.days.delete(dv); else wiz.days.add(dv);
+        btn.setAttribute("aria-pressed", String(wiz.days.has(dv)));
+      } else if (a === "wdur") { var dvv = btn.dataset.v; wiz.endChoice = dvv === "none" || dvv === "keep" ? dvv : Number(dvv); renderWizard(); }
+      else if (a === "wper") { wiz.perDose = Number(btn.dataset.v); renderWizard(); }
+      else if (a === "wsug") { wiz.notes = btn.dataset.v; $("#wNotes").value = wiz.notes; }
+      else if (a === "wback") { wiz.err = ""; wiz.info = ""; wiz.i--; renderWizard(true); }
+      else if (a === "wnext") wizNext();
+      else if (a === "wsave") await wizSave();
+      else if (a === "wcancel") { try { if (rec) rec.stop(); } catch (e) { /* nada */ } wiz = null; showView("meds"); }
+      else if (a === "pselect") { state.pid = id; lsSet("-pid", id); state.enterToday = true; $("#reportBox").dataset.k = ""; renderAll(); if (state.view === "week") renderWeek(); }
+      else if (a === "padd") {
+        var nm = $("#pNew").value.trim();
+        if (!nm) { toast("Escribe el nombre de la persona."); return; }
+        state.settings.profiles.push({ id: "p" + Date.now().toString(36), name: nm });
+        await store.putSettings(); renderAll(); renderSettings(); toast(nm + " agregado.");
+      }
+      else if (a === "preneame") { state.editPerson = id; renderSettings(); var pe = $("#pEdit"); if (pe) pe.focus(); }
+      else if (a === "prencancel") { state.editPerson = null; renderSettings(); }
+      else if (a === "prensave") {
+        var nn = $("#pEdit").value.trim(); if (!nn) { toast("Escribe un nombre."); return; }
+        state.settings.profiles.forEach(function (p) { if (p.id === id) p.name = nn; });
+        state.editPerson = null; await store.putSettings(); renderAll(); renderSettings();
+      }
+      else if (a === "pdel") { state.confirmPerson = id; renderSettings(); }
+      else if (a === "pdelno") { state.confirmPerson = null; renderSettings(); }
+      else if (a === "pdelyes") {
+        state.confirmPerson = null;
+        var ids = state.meds.filter(function (x) { return x.pid === id; }).map(function (x) { return x.id; });
+        for (var q = 0; q < ids.length; q++) await store.delMed(ids[q]);
+        state.settings.profiles = state.settings.profiles.filter(function (p) { return p.id !== id; });
+        fixPid(); await store.putSettings(); renderAll(); renderSettings(); toast("Persona eliminada.");
+      }
+      else if (a === "fsave") {
+        state.settings.familyName = $("#fName").value.trim(); state.settings.familyPhone = normPhone($("#fPhone").value);
+        await store.putSettings(); renderAll(); renderSettings(); toast("Familiar guardado.");
+      }
+      else if (a === "grace") {
+        state.settings.graceMin = Number(btn.dataset.v); await store.putSettings(); renderSettings(); renderAlerts(); checkAlerts();
+        toast(state.settings.graceMin ? "Se anotará como no tomada a los " + state.settings.graceMin + " minutos." : "Ya no se marcará sola.");
+      }
+      else if (a === "wake") await setWake(!state.wake);
+      else if (a === "notif") await setNotif(!state.notif);
+      else if (a === "bexport") await doExport();
+      else if (a === "bimport") $("#importFile").click();
+      else if (a === "install") {
+        if (state.installEvt) { state.installEvt.prompt(); state.installEvt = null; renderSettings(); }
+      }
+      else if (a === "wkmode") { state.weekMode = btn.dataset.v; state.monthOffset = 0; renderWeek(); }
+      else if (a === "mprev") { state.monthOffset--; renderWeek(); }
+      else if (a === "mnext") { if (state.monthOffset < 0) state.monthOffset++; renderWeek(); }
+      else if (a === "rtoggle") { state.report = !state.report; $("#reportBox").dataset.k = ""; renderReport(); }
+      else if (a === "rcopy") {
+        var ta = $("#reportText");
+        try { await navigator.clipboard.writeText(ta.value); toast("Resumen copiado."); }
+        catch (e) { ta.focus(); ta.select(); toast("Selecciona el texto y cópialo."); }
+      }
+      else if (a === "rsave") {
+        var r = await saveFile("resumen-medicinas-" + dateKey(new Date()) + ".txt", $("#reportText").value);
+        toast(r === "ok" ? "Resumen guardado." : r === "declined" ? "No se guardó el resumen." : "Este dispositivo no permite guardar archivos desde aquí.");
+      }
+      else if (a === "sound") {
+        state.sound = !state.sound;
+        btn.setAttribute("aria-pressed", String(state.sound));
+        btn.textContent = "Avisos con sonido: " + (state.sound ? "sí" : "no");
+        lsSet("-sound", state.sound ? "1" : "0");
+        if (state.sound) { beep(); setTimeout(function () { speak("Los avisos sonarán a la hora de tus medicinas."); }, 1300); }
+      }
+    } catch (err) { toast("No se pudo completar la acción. Inténtalo otra vez."); }
+  }
+
+  /* ---------- Arranque ---------- */
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act]");
+    if (b && !b.disabled) act(b);
+  });
+  document.addEventListener("input", function (e) {
+    if (!wiz) return;
+    var id = e.target.id;
+    if (id === "wAi" && wiz.ai) wiz.ai.text = e.target.value;
+    else if (id === "wName") wiz.name = e.target.value;
+    else if (id === "wDose") wiz.dose = e.target.value;
+    else if (id === "wNotes") wiz.notes = e.target.value;
+    else if (id === "wTime") wiz.tmp = e.target.value;
+    else if (id === "wStock") wiz.stock = e.target.value;
+    else if (id === "wDur") { var n = Math.floor(Number(e.target.value)); if (n > 0) wiz.endChoice = n; }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && e.target && e.target.tagName === "INPUT") {
+      if (wiz && state.view === "add") { e.preventDefault(); if (wizSteps()[wiz.i] !== "notes" && e.target.id !== "wTime" && e.target.id !== "wDur") wizNext(); }
+      else if (e.target.id === "pNew") { e.preventDefault(); act({ dataset: { act: "padd" } }); }
+    }
+  });
+  $("#importFile").addEventListener("change", function (e) {
+    var f = e.target.files && e.target.files[0];
+    if (f) doImport(f);
+    e.target.value = "";
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") {
+      if (lsGet("-wake") === "1" && !wakeLock) setWake(true, true);
+      checkAlerts(); renderToday();
+    }
+  });
+  document.addEventListener("pointerdown", function () {
+    if (state.sound && audioCtx && audioCtx.resume) audioCtx.resume();
+  }, { once: true });
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault(); state.installEvt = e; if (state.view === "set") renderSettings();
+  });
+
+  var sz = Number(lsGet("-size"));
+  if (sz >= 0 && sz < SIZES.length && lsGet("-size") != null) applySize(sz);
+  if (lsGet("-sound") === "1") {
+    state.sound = true; var sb = $("#soundBtn");
+    sb.setAttribute("aria-pressed", "true"); sb.textContent = "Avisos con sonido: sí";
+  }
+  var savedPid = lsGet("-pid"); if (savedPid) state.pid = savedPid;
+  if (lsGet("-notif") === "1" && "Notification" in window && Notification.permission === "granted") state.notif = true;
+  if (lsGet("-wake") === "1" && navigator.wakeLock) setWake(true, true);
+
+  renderAll();
+  setInterval(renderHeader, 1000);
+  setInterval(function () { checkAlerts(); renderToday(); renderLow(); if (state.view === "week" && state.weekMode === "7") renderWeek(); }, 15000);
+  store.init();
+})();
+</script>
+</body>
+</html>
